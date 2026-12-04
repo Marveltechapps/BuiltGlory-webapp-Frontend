@@ -3,7 +3,7 @@
 import { Fragment } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Icon } from '../ui/Icon';
-import { LogoMark } from '../ui/LogoMark';
+import { BrandLogo } from '../ui/LogoMark';
 import { cx, initials } from '../../lib/format';
 import { displayName, roleLabel } from '../../lib/user';
 import { useSession } from '../../context/SessionContext';
@@ -27,9 +27,8 @@ export function SidebarNav({ onClose, onAuth }: SidebarProps) {
   return (
     <div className="flex flex-col h-full bg-white">
       <div className="flex items-center gap-3 px-5 h-16 shrink-0 border-b border-ink-100">
-        <LogoMark className="w-9 h-9 rounded-xl" />
-        <div className="min-w-0"><div className="text-[15px] font-extrabold tracking-tight leading-none text-ink-900">Builtglory</div><div className="text-[10.5px] text-ink-400 mt-1 leading-none">Verified real estate</div></div>
-        {onClose && <button type="button" aria-label="Close menu" onClick={onClose} className="md:hidden ml-auto w-9 h-9 grid place-items-center rounded-lg hover:bg-ink-100"><Icon name="x" size={18} color="#64748B" /></button>}
+        <BrandLogo className="h-9 w-auto" />
+        {onClose && <button type="button" aria-label="Close menu" onClick={onClose} className="lg:hidden ml-auto w-9 h-9 grid place-items-center rounded-lg hover:bg-ink-100"><Icon name="x" size={18} color="#64748B" /></button>}
       </div>
       <nav className="flex-1 min-h-0 overflow-y-auto hide-scroll px-3 py-4">
         {groups.map((g) => (

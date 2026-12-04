@@ -75,7 +75,7 @@ const ROLE_MAP: Record<string, { role: CustomerRole; userType: UserType }> = {
 };
 
 type Mode = 'login' | 'signup' | 'forgot';
-type Step = 'form' | 'otp' | 'reset' | 'success';
+type Step = 'form' | 'otp' | 'reset' | 'create' | 'success';
 interface Form { id: string; password: string; name: string; phone: string; email: string; role: string; agree: boolean; newPw: string; confirm: string }
 
 export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }: { gated?: boolean; initialMode?: 'login' | 'signup'; next?: string }) {
@@ -223,6 +223,24 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
     })();
   };
 
+  const submitCreate = () => {
+    const e: Partial<Record<keyof Form, string>> = {};
+    if (f.newPw.length < 8 || !(/[A-Z]/.test(f.newPw) || /\d/.test(f.newPw))) e.newPw = 'Use 8+ characters with a number or capital letter';
+    if (f.confirm !== f.newPw) e.confirm = 'Passwords do not match';
+    if (!check(e)) return;
+    void (async () => {
+      setLoading(true);
+      try {
+        await setPassword(f.newPw);
+        setStep('success');
+      } catch (err) {
+        check({ newPw: errorMessage(err, 'Could not save the password.') });
+      } finally {
+        setLoading(false);
+      }
+    })();
+  };
+
   const social = (name: string) => toast(`${name} sign-in isn't available yet — continue with your mobile number`, 'info');
 
   const verify = async () => {
@@ -238,6 +256,10 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
       }
       setNeedsProfile(mode !== 'signup' && !s.user?.name);
       setSession(s);
+      if (mode !== 'signup' && !s.user?.hasPassword) {
+        setStep('create');
+        return;
+      }
       setStep('success');
     } catch (e) {
       setOtpError(errorMessage(e, 'Invalid code. Please try again.'));
@@ -271,6 +293,17 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
       <p className="text-[14.5px] text-ink-500 mt-2 max-w-sm mx-auto">{mode === 'signup' ? 'Your Builtglory account is ready. Start exploring verified homes near you.' : "You're signed in. Pick up right where you left off."}</p>
       <div className="mt-8"><PrimaryBtn loading={loading} onClick={() => void enter()}>Continue to Builtglory<Icon name="arrow-right" size={17} color="#fff" /></PrimaryBtn></div>
     </div>
+  );
+  else if (step === 'create') body = (
+    <>
+      <h1 className="text-[28px] font-extrabold tracking-tight text-ink-900">Create a password</h1>
+      <p className="text-[14px] text-ink-500 mt-1.5 mb-7">Your number is verified. Add a password so you can sign in without a code.</p>
+      <div className="space-y-4">
+        <div><AuthField label="Password" icon="lock" type={show ? 'text' : 'password'} value={f.newPw} onChange={set('newPw')} placeholder="At least 8 characters" error={err.newPw} suffix={eye} /><PwStrength pw={f.newPw} /></div>
+        <AuthField label="Confirm password" icon="lock-keyhole" type={show ? 'text' : 'password'} value={f.confirm} onChange={set('confirm')} onKeyDown={(e) => e.key === 'Enter' && submitCreate()} placeholder="Re-enter password" error={err.confirm} />
+      </div>
+      <div className="mt-6"><PrimaryBtn loading={loading} onClick={submitCreate}>Save password</PrimaryBtn></div>
+    </>
   );
   else if (step === 'otp') body = (
     <>

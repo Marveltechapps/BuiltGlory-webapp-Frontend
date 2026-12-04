@@ -125,8 +125,8 @@ test('customer enquiry on Webapp is stored, shown in Dashboard, and admin update
   const after = await json(`/api/v1/me/buy-enquiries/${enquiryId}`, { token: customer.token });
   expect(after.body.data.status).toBe('responded');
   await page.goto(`/enquiries/${enquiryId}`);
-  // 'responded' maps to step index 1 ("Verification Call") in lib/pipelines.ts enquiryStepIndex.
-  await expect(page.getByText(/Step 2 of 8 · Verification Call/).first()).toBeVisible({ timeout: 30_000 });
+  // responded is step index 2 ("Visit Scheduled") — same index as buyerStepIndex in the API.
+  await expect(page.getByText(/Step 3 of 10 · Visit Scheduled/).first()).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: test.info().outputPath('web-enquiry-status.png'), fullPage: true });
 
   // 6. Isolation: another customer cannot open this enquiry.

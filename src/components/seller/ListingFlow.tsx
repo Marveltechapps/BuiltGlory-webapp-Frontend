@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '../ui/Icon';
 import { LogoMark } from '../ui/LogoMark';
@@ -11,27 +11,29 @@ import { ThumbFill, Wave, gradFor } from '../ui/Photo';
 import { FieldRow, FormError, TextInput } from '../ui/FormFields';
 import { PageError, PageLoading } from '../ui/StateViews';
 import { useSellerActivity } from '../../hooks/useSellRequests';
-import { useSellerRealtime } from '../../lib/realtime';
+import { useSellerRealtime, useStatusPoll } from '../../lib/realtime';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { useBack } from '../../hooks/useNavigation';
 import { useCountdown } from '../../hooks/useCountdown';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
-import { confirmPayoutSchedule, confirmRegistration, decideOffer, getMarketEstimate, listSellerDocuments, sendSellerMessage } from '../../services/sellRequestService';
-import { documentReadUrl } from '../../services/documentService';
+import { confirmPayoutSchedule, confirmRegistration, decideOffer, getMarketEstimate, listSellerDocuments, sendSellerMessage, submitSellRequest, updateSellRequest } from '../../services/sellRequestService';
+import { documentReadUrl, uploadDocument } from '../../services/documentService';
 import { updateMe } from '../../services/userService';
 import { errorMessage } from '../../services/api';
 import { cx, formatINR, formatRupees, longDate, mediumDate } from '../../lib/format';
-import { LISTING_STEPS, listingGroup, listingSold, listingStepIndex, offerAccepted } from '../../lib/pipelines';
-import { daysBetween, expectedLive, listingArea, listingChips, listingConfig, listingFloor } from '../../lib/listing';
+import { fileError } from '../../lib/files';
+import { LISTING_STEPS, listingGroup, listingSold, listingStepIndex, listingStepTimes, listingStepVisual, offerAccepted } from '../../lib/pipelines';
+import { daysBetween, listingArea, listingChips, listingConfig, listingFloor } from '../../lib/listing';
 import { typeLabel } from '../../lib/catalog';
 import { PhotoPlaceholder } from '../ui/Photo';
-import type { RegistrationAppointment, SellerActivity } from '../../types/sellRequest';
+import type { RegistrationAppointment, SellDocument, SellerActivity } from '../../types/sellRequest';
 
 function useListing(id: string) {
   const back = useBack(`/listings/${id}`);
   const q = useSellerActivity(id, true);
   useSellerRealtime(id, q.setData);
+  useStatusPoll(q.reload, q.data != null && !listingSold(q.data.sellRequest, q.data));
   const gate = q.loading && !q.data ? <PageLoading label="Loading listing" /> : q.error || !q.data ? <PageError message={q.error ?? 'Listing not found.'} onRetry={q.reload} /> : null;
   return { a: q.data, gate, back, reload: q.reload };
 }
@@ -48,11 +50,105 @@ function NoOffer({ id }: { id: string }) {
   );
 }
 
+const DOC_ROWS: Array<[string, string]> = [
+  ['sale_deed', 'Sale deed'],
+  ['khata_certificate', 'Khata certificate'],
+  ['property_tax_receipt', 'Property tax receipt'],
+  ['identity_proof', 'Identity proof'],
+];
+
+function SellerDocuments({ id, listing, onChanged }: { id: string; listing: SellerActivity['sellRequest']; onChanged: () => void }) {
+  const { toast, toastError } = useToast();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const target = useRef<string>('');
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [resubmitting, setResubmitting] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const stored = listing.documents ?? [];
+  const editable = listing.status === 'changes_requested' || listing.status === 'draft';
+  const rows = stored.length
+    ? stored.map((d, i) => ({ key: d.docKey || d.name || `doc-${i}`, label: d.name || d.docKey || 'Document', status: d.status || 'uploaded' }))
+    : DOC_ROWS.map(([key, label]) => ({ key, label, status: 'missing' as const }));
+  const flagged = rows.some((r) => r.status === 'rejected' || r.status === 'missing');
+  if (!stored.length && listing.status !== 'changes_requested') return null;
+
+  const replace = async (file: File, key: string) => {
+    const message = fileError(file, 'document');
+    if (message) { setErr(`${file.name}: ${message}`); return; }
+    setBusyKey(key);
+    setErr(null);
+    try {
+      const saved = await uploadDocument(file, 'sell_request', id, 'legal', key);
+      const base: SellDocument[] = stored.length
+        ? stored.map((d) => ({ documentId: d.documentId, docKey: d.docKey, name: d.name, status: d.status, fileUrl: d.fileUrl }))
+        : DOC_ROWS.map(([docKey, name]) => ({ docKey, name, status: 'missing' as const }));
+      const next = base.some((d) => (d.docKey || d.name) === key)
+        ? base.map((d) => ((d.docKey || d.name) === key ? { ...d, documentId: saved._id, docKey: key, name: rows.find((r) => r.key === key)?.label || key, status: 'uploaded' as const, fileUrl: saved.url } : d))
+        : [...base, { documentId: saved._id, docKey: key, name: key, status: 'uploaded' as const, fileUrl: saved.url }];
+      await updateSellRequest(id, { documents: next, ...(listing.photos?.length ? { photos: listing.photos } : {}) });
+      toast('Document uploaded', 'paperclip');
+      onChanged();
+    } catch (e) {
+      setErr(errorMessage(e, 'Could not upload that document.'));
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const resubmit = async () => {
+    if (resubmitting) return;
+    setResubmitting(true);
+    setErr(null);
+    try {
+      await submitSellRequest(id);
+      toast('Submitted for review');
+      onChanged();
+    } catch (e) {
+      setErr(errorMessage(e, 'Could not resubmit this listing.'));
+      toastError(errorMessage(e, 'Could not resubmit this listing.'));
+    } finally {
+      setResubmitting(false);
+    }
+  };
+
+  return (
+    <Card className="p-5 mt-3">
+      <h3 className="text-[15px] font-bold text-ink-900">Ownership documents</h3>
+      <p className="text-[12.5px] text-ink-500 mt-1 mb-3">{editable ? 'PDF, JPG, or PNG. Maximum 25 MB. Replacing a file uploads it and keeps it on this listing.' : 'Documents stored with this listing.'}</p>
+      <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={(ev) => { const file = ev.target.files?.[0]; ev.target.value = ''; if (file && target.current) void replace(file, target.current); }} />
+      <div className="space-y-2">
+        {rows.map((row) => {
+          const bad = row.status === 'rejected' || row.status === 'missing';
+          return (
+            <div key={row.key} className={cx('flex items-center gap-3 rounded-xl border p-3', bad ? 'border-rose-200 bg-rose-50' : 'border-ink-200')}>
+              <div className="flex-1 min-w-0">
+                <div className="text-[13.5px] font-bold text-ink-900">{row.label}</div>
+                <div className={cx('text-[12px] capitalize', bad ? 'text-rose-600' : 'text-ink-500')}>{row.status.replace(/_/g, ' ')}</div>
+              </div>
+              {editable && (
+                <button type="button" disabled={busyKey === row.key} onClick={() => { target.current = row.key; inputRef.current?.click(); }} className="h-9 px-3 rounded-lg border border-ink-200 bg-white text-[12.5px] font-bold text-ink-800 hover:border-brand-300 disabled:opacity-50">
+                  {busyKey === row.key ? 'Uploading…' : bad ? 'Upload' : 'Replace'}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {err && <p className="text-[12.5px] font-medium text-rose-600 mt-3">{err}</p>}
+      {editable && listing.status === 'changes_requested' && (
+        <Button className="mt-4" loading={resubmitting} disabled={flagged || Boolean(busyKey)} onClick={() => void resubmit()}>Resubmit for review</Button>
+      )}
+    </Card>
+  );
+}
+
 // ── LISTING STATUS (12-step pipeline) ────────────────────────
 export function ListingStatus({ id }: { id: string }) {
   const router = useRouter();
   const back = useBack('/listings');
   const q = useSellerActivity(id, true);
+  useSellerRealtime(id, q.setData);
+  useStatusPoll(q.reload, q.data != null && q.data.sellRequest.status !== 'sold' && q.data.acquisition?.stage !== 'acquired');
   if (q.loading && !q.data) return <PageLoading label="Loading listing" />;
   if (q.error || !q.data) return <PageError message={q.error ?? 'Listing not found.'} onRetry={q.reload} />;
   const a = q.data;
@@ -63,11 +159,11 @@ export function ListingStatus({ id }: { id: string }) {
   const hasOffer = Boolean(a.offer);
   const group = listingGroup(l);
   const upcoming = group === 'upcoming';
-  const live = expectedLive(l);
+  const times = listingStepTimes(a);
   const details: Array<[string, string]> = [
     ['Type', typeLabel(l.propertyType)], ['Configuration', listingConfig(l) ?? '—'], ['Built-up area', listingArea(l) ?? '—'], ['Facing', l.specifications?.facing ?? '—'],
     ['Floor', listingFloor(l) ?? '—'], ['Property age', l.specifications?.propertyAge ?? '—'], ['Submitted', mediumDate(l.submittedAt) || '—'],
-    upcoming ? ['Expected live', live ? mediumDate(live) : '—'] : ['Status', group === 'active' ? 'Live' : group === 'sold' ? 'Sold' : l.status.replace(/_/g, ' ')],
+    ['Status', l.status.replace(/_/g, ' ')],
   ];
   return (
     <PageWrap className="!max-w-[1120px] web-split">
@@ -104,13 +200,18 @@ export function ListingStatus({ id }: { id: string }) {
           <div><div className="text-[13.5px] font-bold text-ink-900">{allDone ? `All ${LISTING_STEPS.length} steps complete` : `Step ${curIdx + 1} of ${LISTING_STEPS.length} · ${cur.t}`}</div><div className="text-[12.5px] text-brand-600">{allDone ? 'Sale complete' : l.status === 'draft' ? 'Draft — submit your listing to start verification' : cur.note}</div></div>
         </Card>
       )}
+      <SellerDocuments id={id} listing={l} onChanged={q.reload} />
       <div className="mt-5 space-y-2.5">
         {LISTING_STEPS.map((s, i) => {
-          const done = i < curIdx, current = i === curIdx;
+          const visual = listingStepVisual(i, curIdx, l);
+          const done = visual === 'done';
+          const current = visual === 'current';
+          const bad = visual === 'rejected' || visual === 'failed';
+          const when = times[i];
           return (
-            <div key={s.t} onClick={() => hasOffer && router.push(listingSold(l, a) ? `/listings/${id}/sold` : `/listings/${id}/offer`)} className={cx('flex items-center gap-3 rounded-2xl border p-3.5', hasOffer && 'cursor-pointer', done ? 'bg-emerald-50 border-emerald-100' : current ? 'bg-brand-50 border-brand-200' : 'bg-white border-ink-200 opacity-60')}>
-              <div className={cx('w-8 h-8 rounded-full grid place-items-center shrink-0', done ? 'bg-emerald-500' : current ? 'bg-brand-600' : 'bg-ink-200')}><Icon name={done ? 'check' : current ? 'loader' : 'circle'} size={16} color="#fff" /></div>
-              <div className="flex-1 min-w-0"><div className={cx('text-[14px] font-bold', done ? 'text-emerald-800' : 'text-ink-900')}>{s.t}</div><div className="text-[12px] text-ink-500">{i === 0 && l.submittedAt ? `${longDate(l.submittedAt)} · ${s.note}` : s.note}</div></div>
+            <div key={s.t} onClick={() => hasOffer && router.push(listingSold(l, a) ? `/listings/${id}/sold` : `/listings/${id}/offer`)} className={cx('flex items-center gap-3 rounded-2xl border p-3.5', hasOffer && 'cursor-pointer', done ? 'bg-emerald-50 border-emerald-100' : bad ? 'bg-rose-50 border-rose-200' : current ? 'bg-brand-50 border-brand-200' : 'bg-white border-ink-200 opacity-60')}>
+              <div className={cx('w-8 h-8 rounded-full grid place-items-center shrink-0', done ? 'bg-emerald-500' : bad ? 'bg-rose-500' : current ? 'bg-brand-600' : 'bg-ink-200')}><Icon name={done ? 'check' : bad ? 'x' : current ? 'loader' : 'circle'} size={16} color="#fff" /></div>
+              <div className="flex-1 min-w-0"><div className={cx('text-[14px] font-bold', done ? 'text-emerald-800' : bad ? 'text-rose-700' : 'text-ink-900')}>{s.t}</div><div className="text-[12px] text-ink-500">{when ? `${when} · ${s.note}` : s.note}</div></div>
               <Icon name="chevron-right" size={16} color="#CBD5E1" />
             </div>
           );
@@ -263,7 +364,7 @@ export function CounterSent({ id }: { id: string }) {
         <div className="flex items-center justify-between p-4"><span className="text-[13px] text-ink-500">Builtglory offer</span><span className="text-[14px] font-bold text-ink-900">{a.offer ? formatINR(a.offer.amount) : '—'}</span></div>
         <div className="flex items-center justify-between p-4"><span className="text-[13px] text-ink-500">Your counter</span><span className="text-[14px] font-bold text-brand-600">{counter}</span></div>
       </Card>
-      <Button variant="outline" size="lg" className="w-full mt-4" onClick={() => router.push('/listings')}>Back to My Listings</Button>
+      <Button variant="outline" size="lg" className="w-full mt-4" onClick={() => router.push('/listings')}>Back to Sell History</Button>
     </PageWrap>
   );
 }
@@ -318,7 +419,7 @@ function TermSheet({ id, a, onClose }: { id: string; a: SellerActivity; onClose:
             <div className="text-[15px] font-extrabold text-ink-900 mt-4">Sale Term Sheet</div>
             <div className="text-[10px] text-ink-400">Ref: {a.acquisition?.referenceId || a.sellRequest.referenceId} · {title(a)}</div>
             <div className="space-y-2 mt-4 text-[11px]">
-              {[['Property', title(a)], ['Agreed price', amount ? formatINR(amount) : '—'], ['Token amount', token ? formatINR(token.amount) : '—'], ['Balance', balance ? formatINR(balance.amount) : '—'], ['Timeline', '21–30 days'], ['Payment mode', 'Bank transfer (escrow)']].map(([k, v]) => (
+              {[['Property', title(a)], ['Agreed price', amount ? formatINR(amount) : '—'], ['Token amount', token ? formatINR(token.amount) : '—'], ['Balance', balance ? formatINR(balance.amount) : '—'], ['Stage', (a.acquisition?.stage || a.sellRequest.status).replace(/_/g, ' ')], ['Payment mode', 'Bank transfer (escrow)']].map(([k, v]) => (
                 <div key={k} className="flex justify-between border-b border-dashed border-ink-100 pb-1.5"><span className="text-ink-500">{k}</span><span className="font-bold text-ink-900">{v}</span></div>
               ))}
             </div>
@@ -377,7 +478,7 @@ export function DealConfirmed({ id }: { id: string }) {
         <button type="button" onClick={() => setViewer(true)} className="w-full flex items-center gap-3 bg-white border border-ink-200 rounded-xl p-3.5 mt-3 hover:border-brand-300 transition text-left">
           <Icon name="file-text" size={18} color="#E11D48" /><span className="flex-1 text-[13.5px] font-semibold text-ink-900">Term Sheet.pdf</span><Icon name="eye" size={16} color="#94A3B8" />
         </button>
-        <div className="flex items-center justify-between mt-3"><span className="text-[13px] text-ink-500">Expected timeline</span><span className="text-[14px] font-bold text-ink-900">21–30 days</span></div>
+        <div className="flex items-center justify-between mt-3"><span className="text-[13px] text-ink-500">Deal stage</span><span className="text-[14px] font-bold text-ink-900 capitalize">{(a.acquisition?.stage || a.sellRequest.status).replace(/_/g, ' ')}</span></div>
         {confirmed
           ? <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-600 mt-3"><Icon name="circle-check" size={16} color="#059669" />Deal confirmed — now add your bank details</div>
           : <Button size="lg" className="w-full mt-4" loading={confirming} onClick={() => void confirm()}>Confirm Deal</Button>}
@@ -557,7 +658,7 @@ export function Sold({ id }: { id: string }) {
   const chips = listingChips(l);
   return (
     <PageWrap className="!max-w-[1120px]">
-      <button type="button" onClick={() => router.push('/listings')} className="flex items-center gap-2 text-[13px] font-semibold text-ink-500 hover:text-brand-600 mb-2"><Icon name="arrow-left" size={16} />My Listings</button>
+      <button type="button" onClick={() => router.push('/listings')} className="flex items-center gap-2 text-[13px] font-semibold text-ink-500 hover:text-brand-600 mb-2"><Icon name="arrow-left" size={16} />Sell History</button>
       <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <div className="space-y-5">
           <Card className="p-0 overflow-hidden">

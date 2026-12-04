@@ -10,6 +10,9 @@ import {
   Upload,
   VolumeX,
 } from 'lucide';
+import { Accessibility, HeartHandshake, Hospital, Receipt, Wrench } from 'lucide';
+import { ArrowDown, Droplet, Flower2, Gauge, HandCoins, HeartPulse, Moon, PaintRoller, Wind } from 'lucide';
+import { Award, BrickWall, Columns3, FileCheck, History, Hourglass, PenTool, PiggyBank, Sprout, Timer, List, Bath, Flag } from 'lucide';
 import {
   AirVent,
   Archive,
@@ -327,4 +330,31 @@ export const ICONS: Record<string, IconNode> = {
   'zap': Zap,
   'zoom-in': ZoomIn,
   'zoom-out': ZoomOut,
+  'accessibility': Accessibility,
+  'heart-handshake': HeartHandshake,
+  'hospital': Hospital,
+  'receipt': Receipt,
+  'wrench': Wrench,
+  'award': Award,
+  'brick-wall': BrickWall,
+  'columns-3': Columns3,
+  'file-check': FileCheck,
+  'history': History,
+  'hourglass': Hourglass,
+  'pen-tool': PenTool,
+  'piggy-bank': PiggyBank,
+  'sprout': Sprout,
+  'timer': Timer,
+  'list': List,
+  'bath': Bath,
+  'flag': Flag,
+  'arrow-down': ArrowDown,
+  'droplet': Droplet,
+  'flower-2': Flower2,
+  'gauge': Gauge,
+  'hand-coins': HandCoins,
+  'heart-pulse': HeartPulse,
+  'moon': Moon,
+  'paint-roller': PaintRoller,
+  'wind': Wind,
 };

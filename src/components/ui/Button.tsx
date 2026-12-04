@@ -20,11 +20,11 @@ interface ButtonProps {
   loading?: boolean;
 }
 
-const base = 'inline-flex items-center justify-center gap-2 font-semibold rounded-xl transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none';
+const base = 'inline-flex items-center justify-center gap-2 font-bold rounded-lg transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none';
 const sizes: Record<Size, string> = { sm: 'h-9 px-3.5 text-[13px]', md: 'h-11 px-5 text-[14px]', lg: 'h-[52px] px-6 text-[15px]' };
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white shadow-[0_8px_20px_-6px_rgba(26,111,255,.5)] hover:bg-brand-700',
-  outline: 'border border-ink-200 text-ink-800 bg-white hover:border-brand-300 hover:text-brand-700',
+  primary: 'bg-brand-600 text-white hover:bg-brand-700',
+  outline: 'border border-brand-600 text-brand-700 bg-white hover:bg-brand-50',
   ghost: 'text-brand-700 hover:bg-brand-50', soft: 'bg-brand-50 text-brand-700 hover:bg-brand-100',
   dark: 'bg-ink-900 text-white hover:bg-black', danger: 'bg-rose-600 text-white hover:bg-rose-700',
 };

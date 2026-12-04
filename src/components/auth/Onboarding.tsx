@@ -17,16 +17,17 @@ import { useContent } from '../../hooks/useContent';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { useTimer } from '../../hooks/useCountdown';
-import { sendCustomerOtp, verifyCustomerOtp } from '../../services/authService';
+import { sendCustomerOtp, setPassword, verifyCustomerOtp } from '../../services/authService';
 import { updateMe } from '../../services/userService';
 import { uploadDocument } from '../../services/documentService';
+import { fileError } from '../../lib/files';
 import { errorMessage } from '../../services/api';
 import { CITIES, ONBOARDING_SLIDES } from '../../lib/catalog';
 import { reverseGeocode } from '../../services/geoService';
 import { cx, digits, firstName, initials } from '../../lib/format';
 import type { CustomerRole, UserType } from '../../types/user';
 
-type Stage = 'splash' | 'intro' | 'login' | 'otp' | 'terms' | 'setup' | 'prefs' | 'success';
+type Stage = 'splash' | 'intro' | 'login' | 'otp' | 'terms' | 'setup' | 'password' | 'prefs' | 'success';
 type Geo = { status: 'idle' | 'locating' | 'done' | 'denied' | 'unsupported'; accuracy?: number; latitude?: number; longitude?: number };
 
 const ROLES: Array<[string, string, string, CustomerRole, UserType]> = [
@@ -85,6 +86,7 @@ export function Onboarding({ startStage }: { startStage?: string }) {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [password, setPasswordForm] = useState({ next: '', confirm: '' });
   const [resend, setResend] = useTimer(30, stage === 'otp');
   const setF = (k: keyof typeof form) => (e: ChangeEvent<HTMLInputElement>) => setForm((o) => ({ ...o, [k]: e.target.value }));
   const phone = digits(form.phone);
@@ -105,7 +107,21 @@ export function Onboarding({ startStage }: { startStage?: string }) {
     setStage('terms');
   });
   const saveProfile = () => run(async () => {
-    setUser(await updateMe({ name: form.name.trim(), ...(form.email.trim() ? { email: form.email.trim() } : {}) }));
+    const me = await updateMe({ name: form.name.trim(), ...(form.email.trim() ? { email: form.email.trim() } : {}) });
+    setUser(me);
+    setStage(me.hasPassword ? 'prefs' : 'password');
+  });
+  const savePassword = () => run(async () => {
+    if (password.next.length < 8 || !(/[A-Z]/.test(password.next) || /\d/.test(password.next))) {
+      setErr('Use at least 8 characters with a number or a capital letter.');
+      return;
+    }
+    if (password.next !== password.confirm) {
+      setErr('Passwords do not match.');
+      return;
+    }
+    await setPassword(password.next);
+    if (user) setUser({ ...user, hasPassword: true });
     setStage('prefs');
   });
   const finish = () => run(async () => {
@@ -122,9 +138,11 @@ export function Onboarding({ startStage }: { startStage?: string }) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !user) return;
+    const message = fileError(file, 'image');
+    if (message) { toastError(message); return; }
     setUploading(true);
     try {
-      const doc = await uploadDocument(file, 'user', user._id, 'property_media', 'profile_photo');
+      const doc = await uploadDocument(file, 'user', user._id, 'profile_photo', 'profile_photo');
       if (doc.url) { setUser(await updateMe({ profilePhoto: doc.url })); toast('Profile photo added', 'camera'); }
     } catch (x) { toastError(errorMessage(x, 'Could not upload the photo.')); } finally { setUploading(false); }
   };
@@ -265,6 +283,30 @@ export function Onboarding({ startStage }: { startStage?: string }) {
       </Card>
     </OnbPanel>
   );
+
+  if (stage === 'password') {
+    const strong = password.next.length >= 8 && (/[A-Z]/.test(password.next) || /\d/.test(password.next));
+    const ready = strong && password.next === password.confirm;
+    return (
+      <OnbPanel>
+        <Card className="p-7 shadow-[0_30px_60px_-30px_rgba(15,23,42,.3)]">
+          <button type="button" onClick={() => setStage('setup')} className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-500 hover:text-brand-600 mb-4"><Icon name="arrow-left" size={15} />Back</button>
+          <h1 className="text-[22px] font-extrabold tracking-tight text-ink-900 text-center">Create a password</h1>
+          <p className="text-[13.5px] text-ink-500 text-center mt-1">Use it next time instead of waiting for a code.</p>
+          <div className="space-y-4 mt-6">
+            <FieldRow label="Password" required hint="At least 8 characters, with a number or a capital letter">
+              <TextInput icon="lock" type="password" value={password.next} onChange={(e) => setPasswordForm((o) => ({ ...o, next: e.target.value }))} placeholder="Create a password" />
+            </FieldRow>
+            <FieldRow label="Confirm password" required>
+              <TextInput icon="lock" type="password" value={password.confirm} onChange={(e) => setPasswordForm((o) => ({ ...o, confirm: e.target.value }))} placeholder="Re-enter password" />
+            </FieldRow>
+          </div>
+          <FormError message={err} />
+          <Button size="lg" className="w-full mt-6" iconRight="arrow-right" loading={busy} disabled={!ready} onClick={() => void savePassword()}>Save password</Button>
+        </Card>
+      </OnbPanel>
+    );
+  }
 
   if (stage === 'prefs') {
     const matches = citySearch.trim() ? CITIES.filter((c) => c.toLowerCase().includes(citySearch.toLowerCase())) : [];

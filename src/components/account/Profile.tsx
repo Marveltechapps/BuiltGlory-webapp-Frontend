@@ -16,6 +16,7 @@ import { useTimer } from '../../hooks/useCountdown';
 import { updateMe } from '../../services/userService';
 import { uploadDocument } from '../../services/documentService';
 import { sendCustomerOtp, verifyPhoneChangeOtp } from '../../services/authService';
+import { fileError } from '../../lib/files';
 import { errorMessage } from '../../services/api';
 import { digits, initials } from '../../lib/format';
 import { displayName, mobileOf } from '../../lib/user';
@@ -90,10 +91,12 @@ export function EditProfile() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !user) return;
+    const message = fileError(file, 'image');
+    if (message) { setErr(message); return; }
     setUploading(true);
     setErr(null);
     try {
-      const doc = await uploadDocument(file, 'user', user._id, 'property_media', 'profile_photo');
+      const doc = await uploadDocument(file, 'user', user._id, 'profile_photo', 'profile_photo');
       if (!doc.url) throw new Error('Upload did not return a file URL.');
       setUser(await updateMe({ profilePhoto: doc.url }));
       toast('Profile photo updated', 'camera');

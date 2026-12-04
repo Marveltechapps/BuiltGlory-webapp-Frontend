@@ -44,6 +44,7 @@ export interface User {
   userType?: UserType;
   role?: CustomerRole;
   profilePhoto?: string;
+  hasPassword?: boolean;
   city?: string;
   state?: string;
   country?: string;

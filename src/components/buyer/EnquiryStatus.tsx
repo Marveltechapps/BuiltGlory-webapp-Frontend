@@ -24,8 +24,10 @@ import { createTokenPayment, listMyPayments } from '../../services/paymentServic
 import { requestPropertyCallback } from '../../services/supportService';
 import { errorMessage } from '../../services/api';
 import { CANCEL_REASONS } from '../../lib/catalog';
+import { fileError } from '../../lib/files';
 import { cx, formatINR, isoDay, longDate } from '../../lib/format';
-import { ENQ_LAST, ENQ_STEPS, enquiryGroup, enquiryStepIndex, enquiryStepNotes, registrationOf } from '../../lib/pipelines';
+import { ENQ_STEPS, enquiryGroup, enquiryProgressPercent, enquiryStepIndex, enquiryStepNotes, enquiryStepVisual, registrationOf } from '../../lib/pipelines';
+import { useRecordRefresh, useStatusPoll } from '../../lib/realtime';
 import type { CallbackSlot } from '../../types/misc';
 
 const CALLBACK_TIMES: Array<[string, CallbackSlot | undefined]> = [['Within 1 hour', undefined], ['This evening (5 – 8 PM)', 'evening'], ['Tomorrow morning', 'morning']];
@@ -83,6 +85,9 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
   const kycVerified = user?.kycStatus === 'verified';
   const curIdx = e ? enquiryStepIndex(e, kycVerified) : 0;
   const dealId = e?.deal?._id;
+  const terminal = Boolean(e && enquiryGroup(e) !== 'active');
+  useRecordRefresh(reload);
+  useStatusPoll(reload, Boolean(e) && !terminal);
 
   useEffect(() => {
     if (!dealId) return;
@@ -93,7 +98,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
 
   const propertyId = e?.propertyId ?? '';
   const [slotsFrom] = useState(() => { const t = new Date(); t.setDate(t.getDate() + 1); return isoDay(t.getFullYear(), t.getMonth(), t.getDate()); });
-  const availability = useApiQuery((signal) => getVisitAvailability(propertyId, 'physical', slotsFrom, 14, signal), [propertyId, slotsFrom], actOpen && curIdx === 1 && !!propertyId);
+  const availability = useApiQuery((signal) => getVisitAvailability(propertyId, 'physical', slotsFrom, 14, signal), [propertyId, slotsFrom], actOpen && curIdx === 2 && !!propertyId);
   const slots = { loading: availability.loading, days: (availability.data?.days ?? []).filter((d) => d.slots.some((s) => s.available)).slice(0, 5) };
 
   if (loading && !e) return <PageLoading label="Loading enquiry" />;
@@ -101,8 +106,10 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
 
   const group = enquiryGroup(e);
   const cancelled = group === 'cancelled';
-  const last = curIdx === ENQ_LAST;
-  const pct = Math.round((curIdx / ENQ_LAST) * 100);
+  const lost = e.deal?.stage === 'lost';
+  const kycRejected = user?.kycStatus === 'rejected';
+  const pct = enquiryProgressPercent(e, kycVerified);
+  const visualOf = (i: number) => enquiryStepVisual(i, curIdx, { cancelled, completed: group === 'completed', kycRejected, lost });
   const cs = ENQ_STEPS[curIdx]!;
   const notes = enquiryStepNotes(e);
   const canCancel = group === 'active' && !e.deal;
@@ -114,8 +121,8 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
   const escrow = config?.payment?.escrow ?? null;
   const reg = registrationOf(e);
   const regDate = reg?.date ? longDate(parseIso(reg.date)) : null;
-  const kycPending = !kycVerified && (kycSent || user?.kycStatus === 'pending');
-  const waiting = (curIdx === 3 && kycPending) || (curIdx === 4 && pendingPay);
+  const kycPending = !kycVerified && !kycRejected && (kycSent || user?.kycStatus === 'pending');
+  const waiting = (curIdx === 5 && kycPending) || (curIdx === 6 && pendingPay);
   const showAct = !cancelled && !!cs.act && !waiting;
 
   const doCancel = async () => {
@@ -133,7 +140,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
 
   const stepBody = (): { ok: boolean; body: ReactNode; run: () => Promise<void> } | null => {
     switch (curIdx) {
-      case 0: return {
+      case 1: return {
         ok: !!cbTime,
         run: async () => {
           const slot = CALLBACK_TIMES.find(([t]) => t === cbTime)?.[1];
@@ -146,7 +153,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
           <div className="grid gap-2.5 mt-4">{CALLBACK_TIMES.map(([t]) => <Opt key={t} on={cbTime === t} onClick={() => setCbTime(t)}>{t}</Opt>)}</div>
         </>),
       };
-      case 1: {
+      case 2: {
         const day = slots.days.find((d) => d.date === visitDay);
         return {
           ok: !!visitDay && !!visitTime,
@@ -168,7 +175,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
           </>),
         };
       }
-      case 2: return {
+      case 3: return {
         ok: true,
         run: async () => {
           await requestPropertyCallback({ propertyId: e.propertyId, category: 'pricing', reason: `Buyer confirms the deal for enquiry ${e.referenceId} at ${priceLabel}` });
@@ -179,7 +186,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
           <div className="rounded-2xl bg-ink-50 p-4 mt-4 space-y-2.5 text-[13.5px]"><Rows rows={[['Property', title], ['Agreed price', priceLabel], ['Token amount', tokenLabel], ['Brokerage', '₹ 0']]} /></div>
         </>),
       };
-      case 3: {
+      case 5: {
         const ad = aadhaar.replace(/\D/g, '');
         const panOk = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan);
         const Up = ({ k, label }: { k: KycKey; label: string }) => { const file = files[k]; return (
@@ -204,7 +211,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
             toast('KYC documents submitted for verification', 'shield-check');
           },
           body: (<>
-            {KYC_FILES.map(([k]) => <input key={k} ref={(el) => { fileRefs.current[k] = el; }} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) setFiles((o) => ({ ...o, [k]: f })); }} />)}
+            {KYC_FILES.map(([k, label]) => <input key={k} ref={(el) => { fileRefs.current[k] = el; }} type="file" accept="application/pdf,image/jpeg,image/png" hidden onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return; const message = fileError(f, 'document'); if (message) { setActError(`${label}: ${message}`); return; } setActError(null); setFiles((o) => ({ ...o, [k]: f })); }} />)}
             <p className="text-[13.5px] text-ink-500">Enter your Aadhaar and PAN details and upload copies of both.</p>
             <label className="block text-[13px] font-bold text-ink-800 mt-4 mb-1.5" htmlFor="kyc-aadhaar">Aadhaar number</label>
             <input id="kyc-aadhaar" value={aadhaar} onChange={(ev) => { const d = ev.target.value.replace(/\D/g, '').slice(0, 12); setAadhaar(d.replace(/(\d{4})(?=\d)/g, '$1 ')); }} placeholder="XXXX XXXX XXXX" inputMode="numeric" autoComplete="off" className="w-full h-12 px-3.5 bg-white border border-ink-200 rounded-xl outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 text-[15px] tracking-wider text-ink-900" />
@@ -217,7 +224,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
           </>),
         };
       }
-      case 4: {
+      case 6: {
         const upiOk = /^[\w.-]{2,}@[a-z]{2,}$/i.test(upi);
         const qrMode = upiMode === 'qr';
         const ok = !!dealId && tokenAmount > 0 && (pay === 'UPI' ? !!escrow?.upiId && (qrMode || upiOk) : pay === 'Net Banking' ? !!bank && !!escrow?.accountNumber : false);
@@ -260,11 +267,14 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
           </>),
         };
       }
-      case 5: return {
+      case 8: return {
         ok: true,
-        run: async () => undefined,
+        run: async () => {
+          await requestPropertyCallback({ propertyId: e.propertyId, category: 'general', reason: `Buyer reports the sale deed for enquiry ${e.referenceId} was registered` });
+          toast('Thanks — your advisor will confirm the registration', 'file-text');
+        },
         body: (<>
-          <p className="text-[13.5px] text-ink-500">{regDate ? 'Your registration appointment has been booked by your Builtglory advisor.' : 'Your Builtglory advisor will book your registration appointment. It will appear here once it is confirmed.'}</p>
+          <p className="text-[13.5px] text-ink-500">{regDate ? 'Your registration appointment has been booked by your Builtglory advisor. Confirm below once the sale deed is registered.' : 'Your Builtglory advisor will book your registration appointment. It will appear here once it is confirmed.'}</p>
           <div className="rounded-2xl overflow-hidden border border-ink-200 mt-4">
             <div className="bg-brand-600 text-white p-4">
               <div className="text-[11.5px] font-bold uppercase tracking-wide text-white/80">Your appointment</div>
@@ -286,17 +296,6 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
               </button>
             ); })}
           </div>
-        </>),
-      };
-      case 6: return {
-        ok: true,
-        run: async () => {
-          await requestPropertyCallback({ propertyId: e.propertyId, category: 'general', reason: `Buyer reports the sale deed for enquiry ${e.referenceId} was registered` });
-          toast('Thanks — your advisor will confirm the registration', 'file-text');
-        },
-        body: (<>
-          <p className="text-[13.5px] text-ink-500">Confirm that the sale deed was signed and registered at the sub-registrar office.</p>
-          <div className="rounded-2xl bg-ink-50 p-4 mt-4 space-y-2.5 text-[13.5px]"><Rows rows={[['Property', title], ['Final price', priceLabel], ['Appointment', regDate ?? '—'], ['Office', reg?.office || '—']]} /></div>
         </>),
       };
       default: return null;
@@ -345,7 +344,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 leading-tight text-[12.5px] font-semibold mb-2"><span className="text-ink-700">Step {curIdx + 1} of {ENQ_STEPS.length} · <span className="text-brand-600">{cs.t}</span></span><span className="text-ink-500">{pct}% complete</span></div>
               <div className="h-2 rounded-full bg-ink-100 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-brand-600 transition-all duration-700" style={{ width: pct + '%' }}></div></div>
               <div className="hidden md:flex justify-between mt-3">
-                {ENQ_STEPS.map((s, i) => <div key={s.t} title={s.t} className={cx('w-2.5 h-2.5 rounded-full', i < curIdx || last ? 'bg-emerald-500' : i === curIdx ? 'bg-brand-600 ring-4 ring-brand-100' : 'bg-ink-200')}></div>)}
+                {ENQ_STEPS.map((s, i) => { const v = visualOf(i); return <div key={s.t} title={s.t} className={cx('w-2.5 h-2.5 rounded-full', v === 'done' ? 'bg-emerald-500' : v === 'current' ? 'bg-brand-600 ring-4 ring-brand-100' : v === 'rejected' || v === 'failed' ? 'bg-rose-500 ring-4 ring-rose-100' : 'bg-ink-200')}></div>; })}
               </div>
             </div>
           </div>
@@ -356,25 +355,29 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
         <Card className="p-6">
           <h3 className="text-[16px] font-bold text-ink-900 mb-5">Progress timeline</h3>
           <div className="grid sm:grid-cols-2 gap-x-8">
-            {[ENQ_STEPS.slice(0, 4), ENQ_STEPS.slice(4)].map((col, ci) => (
+            {[ENQ_STEPS.slice(0, 5), ENQ_STEPS.slice(5)].map((col, ci) => (
               <div key={ci} className="relative">
                 <div className="absolute left-[15px] top-3 bottom-3 w-0.5 bg-ink-200"></div>
                 <div className="space-y-5">
                   {col.map((s, j) => {
-                    const i = ci * 4 + j, done = i < curIdx || (last && i === curIdx), cur = i === curIdx;
+                    const i = ci * 5 + j;
+                    const visual = visualOf(i);
+                    const done = visual === 'done';
+                    const cur = visual === 'current' || visual === 'rejected' || visual === 'failed';
                     const n = notes[i];
+                    const dot = visual === 'done' ? 'bg-emerald-500' : visual === 'rejected' || visual === 'failed' ? 'bg-rose-500' : visual === 'current' ? 'bg-brand-600' : 'bg-ink-200';
                     return (
                       <div key={s.t} className="flex items-start gap-4 relative">
-                        <div className={cx('w-8 h-8 rounded-full grid place-items-center shrink-0 z-10 ring-4 ring-white', done ? 'bg-emerald-500' : cur ? 'bg-brand-600' : 'bg-ink-200')}>
-                          {done ? <Icon name="check" size={16} color="#fff" strokeWidth={3} /> : <span className={cx('text-[11px] font-bold', cur ? 'text-white' : 'text-ink-500')}>{i + 1}</span>}
+                        <div className={cx('w-8 h-8 rounded-full grid place-items-center shrink-0 z-10 ring-4 ring-white', dot)}>
+                          {done ? <Icon name="check" size={16} color="#fff" strokeWidth={3} /> : visual === 'rejected' || visual === 'failed' ? <Icon name="x" size={14} color="#fff" strokeWidth={3} /> : <span className={cx('text-[11px] font-bold', cur ? 'text-white' : 'text-ink-500')}>{i + 1}</span>}
                         </div>
-                        <div className={cx('pt-0.5', !done && !cur && 'opacity-50')}>
-                          <div className={cx('text-[14.5px] font-bold', done ? 'text-ink-900' : cur ? 'text-brand-700' : 'text-ink-700')}>{s.t}</div>
-                          <div className="text-[12.5px] text-ink-500">{done && n?.note ? n.note : s.note}</div>
+                        <div className={cx('pt-0.5', visual === 'pending' && 'opacity-50')}>
+                          <div className={cx('text-[14.5px] font-bold', done ? 'text-ink-900' : visual === 'rejected' || visual === 'failed' ? 'text-rose-700' : cur ? 'text-brand-700' : 'text-ink-700')}>{s.t}</div>
+                          <div className="text-[12.5px] text-ink-500">{visual === 'failed' && user?.kycStatus === 'rejected' ? 'KYC was rejected — upload the documents again' : done && n?.note ? n.note : s.note}</div>
                           {(done || cur) && n?.at && <div className="text-[12px] text-ink-400 mt-0.5">{n.at}</div>}
-                          {cur && showAct && <button type="button" onClick={openAct} className="mt-2 h-8 px-3 rounded-lg bg-brand-600 text-white text-[12.5px] font-bold hover:bg-brand-700 transition inline-flex items-center gap-1.5"><Icon name={s.icon} size={13} color="#fff" />{s.act}</button>}
-                          {cur && waiting && <div className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-600 mt-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>Awaiting verification</div>}
-                          {cur && i === ENQ_LAST && <div className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-600 mt-1"><Icon name="circle-check" size={13} color="#059669" />Done</div>}
+                          {((visual === 'current' && showAct) || (visual === 'failed' && showAct)) && <button type="button" onClick={openAct} className="mt-2 h-8 px-3 rounded-lg bg-brand-600 text-white text-[12.5px] font-bold hover:bg-brand-700 transition inline-flex items-center gap-1.5"><Icon name={s.icon} size={13} color="#fff" />{s.act}</button>}
+                          {visual === 'current' && waiting && <div className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-600 mt-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>{user?.kycStatus === 'rejected' ? 'KYC rejected' : 'Awaiting verification'}</div>}
+                          {done && i === ENQ_STEPS.length - 1 && <div className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-600 mt-1"><Icon name="circle-check" size={13} color="#059669" />Done</div>}
                         </div>
                       </div>
                     );
@@ -390,14 +393,16 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
             <div className="text-[17px] font-extrabold text-ink-900 mt-1">{cs.t}</div>
             <div className="text-[13px] text-ink-500 mt-0.5">{cs.note}</div>
             {cancelled ? <div className="mt-4 rounded-xl bg-rose-50 text-rose-700 text-[13px] font-semibold p-3">This enquiry was cancelled.</div>
-              : waiting ? <div className="mt-4 rounded-xl bg-amber-50 text-amber-800 text-[13px] font-semibold p-3 flex items-center gap-2"><Icon name="clock" size={16} color="#D97706" />{curIdx === 3 ? 'KYC documents submitted — awaiting verification' : 'Payment submitted — awaiting verification'}</div>
+              : lost ? <div className="mt-4 rounded-xl bg-rose-50 text-rose-700 text-[13px] font-semibold p-3">This deal was marked lost.</div>
+              : waiting ? <div className="mt-4 rounded-xl bg-amber-50 text-amber-800 text-[13px] font-semibold p-3 flex items-center gap-2"><Icon name="clock" size={16} color="#D97706" />{curIdx === 5 ? (user?.kycStatus === 'rejected' ? 'KYC was rejected — upload the documents again' : 'KYC documents submitted — awaiting verification') : 'Payment submitted — awaiting verification'}</div>
               : cs.act ? <Button className="w-full mt-4" icon={cs.icon} onClick={openAct}>{cs.act}</Button>
-              : <div className="mt-4 rounded-xl bg-emerald-50 text-emerald-700 text-[13px] font-semibold p-3 flex items-center gap-2"><Icon name="circle-check" size={16} color="#059669" />All steps completed</div>}
+              : group === 'completed' ? <div className="mt-4 rounded-xl bg-emerald-50 text-emerald-700 text-[13px] font-semibold p-3 flex items-center gap-2"><Icon name="circle-check" size={16} color="#059669" />All steps completed</div>
+              : <div className="mt-4 rounded-xl bg-ink-50 text-ink-600 text-[13px] font-semibold p-3">This step is updated by your advisor. The timeline refreshes on its own.</div>}
             {curIdx === 2 && !cancelled && <Button variant="outline" className="w-full mt-2.5" icon="calendar" onClick={() => router.push('/visits')}>View My Visits</Button>}
           </Card>
           <Card className="p-5">
             <div className="text-[11px] font-bold uppercase tracking-wide text-ink-400">Up next</div>
-            <div className="text-[15px] font-bold text-ink-900 mt-1">{curIdx >= ENQ_LAST ? 'Nothing left — enjoy your new home' : ENQ_STEPS[curIdx + 1]?.t}</div>
+            <div className="text-[15px] font-bold text-ink-900 mt-1">{curIdx >= ENQ_STEPS.length - 1 ? 'Nothing left — enjoy your new home' : ENQ_STEPS[curIdx + 1]?.t}</div>
             <div className="border-t border-ink-100 mt-4 pt-4 flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-brand-50 grid place-items-center shrink-0"><Icon name="headset" size={18} color="#1A6FFF" /></div>
               <div className="flex-1 min-w-0"><div className="text-[13.5px] font-semibold text-ink-900">Need help with this enquiry?</div><div className="text-[12px] text-ink-500">Talk to your advisor</div></div>
@@ -422,7 +427,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
             <div className="mt-4">{sb.body}</div>
             <FormError message={actError} />
             <button type="button" disabled={!sb.ok || busy} onClick={() => void confirm()} className="w-full h-12 rounded-xl bg-brand-600 text-white font-bold text-[14.5px] mt-5 hover:bg-brand-700 transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2">
-              {busy ? <><span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin"></span>{curIdx === 4 ? 'Processing payment…' : 'Processing…'}</> : <>{curIdx === 5 ? 'Got it' : curIdx === 4 ? (pay === 'UPI' && upiMode === 'qr' ? "I've completed the payment" : `Pay ${tokenLabel}`) : 'Confirm'}<Icon name="arrow-right" size={16} color="#fff" /></>}
+              {busy ? <><span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin"></span>{curIdx === 6 ? 'Processing payment…' : 'Processing…'}</> : <>{curIdx === 8 ? "I've registered" : curIdx === 6 ? (pay === 'UPI' && upiMode === 'qr' ? "I've completed the payment" : `Pay ${tokenLabel}`) : 'Confirm'}<Icon name="arrow-right" size={16} color="#fff" /></>}
             </button>
             <button type="button" onClick={() => setActOpen(false)} className="w-full h-11 rounded-xl bg-ink-50 text-ink-700 font-semibold text-[14px] mt-2.5 hover:bg-ink-100 transition">Later</button>
           </div>

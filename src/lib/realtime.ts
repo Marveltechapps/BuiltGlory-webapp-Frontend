@@ -35,6 +35,17 @@ export function useSupportRealtime(ticketId: string | undefined, onTicket: (tick
   }, [ticketId]);
 }
 
+/** Poll while a screen is open. Used when the socket is down and as a backstop for missed events. */
+export function useStatusPoll(reload: () => void, active: boolean, ms = 15000) {
+  const ref = useRef(reload);
+  useEffect(() => { ref.current = reload; });
+  useEffect(() => {
+    if (!active) return undefined;
+    const iv = setInterval(() => ref.current(), ms);
+    return () => clearInterval(iv);
+  }, [active, ms]);
+}
+
 /** Refetch open lists when the API publishes `records:changed` for this customer. */
 export function useRecordRefresh(reload: () => void) {
   const ref = useRef(reload);

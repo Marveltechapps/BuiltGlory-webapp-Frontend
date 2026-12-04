@@ -46,16 +46,32 @@ export const floorLabel = (p: Property) => {
   return t ? `${f} of ${t}` : String(f);
 };
 
+const LIFT_RE = /\b(lift|elevator)s?\b/i;
+const GROUND_RE = /^(g|ground|0)\b/i;
+const hasLift = (p: Property) => (p.amenities ?? []).some((a) => LIFT_RE.test(a));
+const isGroundFloor = (p: Property) => GROUND_RE.test(String(p.specs?.floor ?? '').trim());
+
+/**
+ * Senior-friendly = step-free access: a lift in the amenities or a ground-floor home.
+ * The API has no senior field, so this is derived from listing data (same rule as the mobile app).
+ */
+export const isSeniorFriendly = (p: Property) => hasLift(p) || isGroundFloor(p);
+
+/** Short access note for senior buyers, e.g. "Lift · Ground floor". */
+export const seniorAccessNote = (p: Property) => [hasLift(p) && 'Lift', isGroundFloor(p) && 'Ground floor'].filter(Boolean).join(' · ');
+
 export const isSavedBy = (p: Property, user: User | null) => {
   if (!user) return false;
   return (p.savedByUsers ?? []).some((id) => String(id) === String(user._id));
 };
 
-export const mapsUrl = (p: Property) => {
+const mapsQuery = (p: Property) => {
   const { latitude, longitude } = p.address ?? {};
-  if (typeof latitude === 'number' && typeof longitude === 'number') return `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.address?.line1, propertyLocation(p), p.address?.pincode].filter(Boolean).join(', '))}`;
+  if (typeof latitude === 'number' && typeof longitude === 'number') return `${latitude},${longitude}`;
+  return encodeURIComponent([p.address?.line1, propertyLocation(p), p.address?.pincode].filter(Boolean).join(', '));
 };
+export const mapsUrl = (p: Property) => `https://www.google.com/maps/search/?api=1&query=${mapsQuery(p)}`;
+export const directionsUrl = (p: Property) => `https://www.google.com/maps/dir/?api=1&destination=${mapsQuery(p)}`;
 
 /** Spec rows for the "Specifications" tab: every scalar value the listing carries, except the ones shown elsewhere. */
 const SPEC_SKIP = new Set(['bhk', 'builtUpArea', 'carpetArea', 'plotArea', 'area', 'floor', 'totalFloors', 'unitNo', 'unitNumber']);

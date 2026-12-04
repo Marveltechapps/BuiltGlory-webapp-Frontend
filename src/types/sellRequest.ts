@@ -59,6 +59,7 @@ export interface SellRequest {
   changeRequests?: string[];
   metrics?: { views?: number; enquiryCount?: number; visitCount?: number; saveCount?: number };
   sale?: { salePrice?: number; saleDate?: string; buyerName?: string };
+  documents?: SellDocument[];
   submittedAt?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -75,7 +76,16 @@ export interface SellRequestPayload {
   amenities?: string[];
   ownershipType?: string;
   photos?: string[];
+  documents?: SellDocument[];
   draftStep?: number;
+}
+
+export interface SellDocument {
+  documentId?: string | null;
+  docKey?: string;
+  name?: string;
+  status?: 'uploaded' | 'missing' | 'pending' | 'verified' | 'rejected';
+  fileUrl?: string | null;
 }
 
 export interface Acquisition {
@@ -90,6 +100,7 @@ export interface Acquisition {
   payout?: { completed?: boolean };
   updatedAt?: string;
   createdAt?: string;
+  stageHistory?: Array<{ from?: string; to?: string; changedAt?: string }>;
 }
 
 export interface SellerOffer {

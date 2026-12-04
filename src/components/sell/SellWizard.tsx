@@ -17,9 +17,12 @@ import { createSellDraft, getMarketEstimate, getSellRequest, submitSellRequest, 
 import { uploadDocument } from '../../services/documentService';
 import { updateMe } from '../../services/userService';
 import { reverseGeocode } from '../../services/geoService';
+import { fileError } from '../../lib/files';
 import { errorMessage } from '../../services/api';
 import { LiveMap } from '../ui/LiveMap';
-import { AGES, BHKS, FACINGS, FURNISHINGS, OWNERSHIPS, PARKING_TYPES, PROPERTY_TYPES, SELL_AMENITIES, SUBTYPES, cityCenter, typeByApi, typeById } from '../../lib/catalog';
+import { AGES, BHKS, FACINGS, FURNISHINGS, OWNERSHIPS, PARKING_TYPES, PROPERTY_TYPES, SELL_AMENITIES, SENIOR_SELL, SUBTYPES, catImg, cityCenter, seniorPropType, typeByApi, typeById } from '../../lib/catalog';
+import { CatTile } from '../ui/PropCard';
+import { requestSeniorCallback } from '../../services/supportService';
 import { AREA_MIN, PRICE_MIN, basicReady, detailsReady, sellKind } from '../../lib/sellCategory';
 import { cx, formatINR } from '../../lib/format';
 import type { MarketEstimate, SellRequest, SellRequestPayload } from '../../types/sellRequest';
@@ -84,14 +87,17 @@ function RecentlySold() {
   );
 }
 
-export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
+export function SellWizard({ draftId: resumeId, initialType }: { draftId?: string; initialType?: string }) {
   const router = useRouter();
   const { user, setUser, requireAuth } = useSession();
-  const { toast } = useToast();
+  const { toast, toastError } = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
+  const [calling, setCalling] = useState(false);
   const [step, setStep] = useState(0);
-  const [type, setType] = useState<string | null>(null);
-  const [picking, setPicking] = useState(!resumeId);
+  // `/sell?type=senior` (Sell › Senior Citizen assisted selling) opens straight on that category.
+  const startType = !resumeId && initialType && typeById(initialType) ? initialType : null;
+  const [type, setType] = useState<string | null>(startType);
+  const [picking, setPicking] = useState(!resumeId && !startType);
   const [resume, setResume] = useState<{ loading: boolean; error: string | null }>({ loading: !!resumeId, error: null });
   const [f, setF] = useState<Form>({
     title: '', subType: '', bhk: '3 BHK', builtup: '', carpet: '', floor: '', totalFloors: '', unit: '', age: '1–5 years',
@@ -132,7 +138,10 @@ export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
   const set = (k: keyof Form) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((o) => ({ ...o, [k]: e.target.value }));
   const toggleA = (a: string) => setAmens((s) => { const x = new Set(s); if (x.has(a)) x.delete(a); else x.add(a); return x; });
   const typeObj = typeById(type) ?? PROPERTY_TYPES[1]!;
-  const kind = sellKind(typeObj.api);
+  const senior = type === 'senior';
+  // Senior Citizen selling lists the property under the type picked on Basic Details (same rule as the mobile app).
+  const listedType = senior ? seniorPropType(f.subType) ?? 'apartment' : typeObj.api ?? 'apartment';
+  const kind = sellKind(listedType);
   const subList = SUBTYPES[type ?? ''] ?? [];
   const priceNum = n(f.price);
   const areaNum = kind === 'plot' ? n(f.plotArea) : n(f.builtup) || n(f.plotArea);
@@ -150,7 +159,7 @@ export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
   ][step];
 
   const payload = (): SellRequestPayload => ({
-    propertyType: typeObj.api,
+    propertyType: listedType,
     propertyTitle: f.title.trim(),
     askingPrice: priceNum >= 50000 ? priceNum : undefined,
     negotiable: f.negotiable,
@@ -209,19 +218,26 @@ export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
     return created._id;
   };
 
+  const lock = useRef(false);
   const run = async (fn: () => Promise<void>) => {
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true);
     setFormError(null);
-    try { await fn(); } catch (e) { setFormError(errorMessage(e, 'Something went wrong. Please try again.')); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setFormError(errorMessage(e, 'Something went wrong. Please try again.')); } finally { lock.current = false; setBusy(false); }
   };
 
   const onPickFiles = (e: ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])];
     e.target.value = '';
-    if (!files.length) return;
+    if (!files.length || busy) return;
+    const rejected = files.map((file) => ({ file, message: fileError(file, 'image') })).filter((row): row is { file: File; message: string } => Boolean(row.message));
+    const accepted = files.filter((file) => !fileError(file, 'image'));
+    if (rejected.length) setFormError(rejected.map((row) => `${row.file.name}: ${row.message}`).join(' '));
+    if (!accepted.length) return;
     void run(async () => {
       const id = await saveDraft();
-      const pending = files.map((file) => ({ file, key: `${Date.now()}-${file.name}-${Math.random()}`, preview: URL.createObjectURL(file) }));
+      const pending = accepted.map((file) => ({ file, key: `${Date.now()}-${file.name}-${Math.random()}`, preview: URL.createObjectURL(file) }));
       setPhotos((ps) => [...ps, ...pending.map((x) => ({ key: x.key, preview: x.preview, uploading: true }))]);
       const results = await Promise.allSettled(pending.map((x) => uploadDocument(x.file, 'sell_request', id, 'property_media', 'property_photo')));
       setPhotos((ps) => ps.flatMap((ph) => {
@@ -235,7 +251,16 @@ export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
     });
   };
 
+  const removePhoto = (key: string) => {
+    const next = photos.filter((p) => p.key !== key);
+    setPhotos(next);
+    if (!draftId) return;
+    const urls = next.filter((p) => p.url).map((p) => p.url as string);
+    void updateSellRequest(draftId, { photos: urls }).catch((e: unknown) => setFormError(errorMessage(e, 'Could not remove that photo.')));
+  };
+
   const next = () => void run(async () => {
+    if (busy || !canNext) return;
     if (step === 5) {
       const id = await saveDraft();
       if (user && user.role === 'buyer') setUser(await updateMe({ role: 'both' })); // listing a property makes the account a seller too
@@ -286,11 +311,13 @@ export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
       <Card className="p-8 text-center mt-6">
         <div className="w-24 h-24 rounded-full bg-emerald-50 grid place-items-center mx-auto ring-8 ring-emerald-50/60"><Icon name="circle-check" size={40} color="#059669" /></div>
         <h1 className="text-[24px] font-extrabold tracking-tight text-ink-900 mt-6 leading-tight">Your property has been<br />submitted</h1>
-        <p className="text-[14px] text-ink-500 mt-2.5 max-w-sm mx-auto">Builtglory team will review within 48 hours. You&apos;ll receive updates on your progress.</p>
+        <p className="text-[14px] text-ink-500 mt-2.5 max-w-sm mx-auto">{senior ? 'Your dedicated advisor will call you within 30 minutes to arrange doorstep document pickup.' : <>Builtglory team will review within 48 hours. You&apos;ll receive updates on your progress.</>}</p>
         <div className="rounded-2xl border border-ink-200 p-5 mt-7 text-left">
           <div className="text-[12px] font-semibold text-ink-400 uppercase tracking-wide mb-3">4 next steps</div>
           <div className="space-y-4">
-            {[['Document Review', '12–24 hours'], ['Site Inspection', '2–3 days'], ['Legal Verification', '3–5 days'], ['Offer from Builtglory', 'After verification']].map(([t, s], i) => (
+            {(senior
+              ? [['Advisor call & document pickup', 'Within 24 hours'], ['Site Inspection', '1–2 days · priority'], ['Legal Verification', '2–3 days · priority'], ['Offer from Builtglory', 'After verification']]
+              : [['Document Review', '12–24 hours'], ['Site Inspection', '2–3 days'], ['Legal Verification', '3–5 days'], ['Offer from Builtglory', 'After verification']]).map(([t, s], i) => (
               <div key={t} className="flex items-center gap-3">
                 <span className="w-7 h-7 rounded-full bg-brand-50 text-brand-600 grid place-items-center text-[12.5px] font-bold shrink-0">{i + 1}</span>
                 <div><div className="text-[14px] font-bold text-ink-900">{t}</div><div className="text-[12px] text-ink-400">{s}</div></div>
@@ -298,7 +325,7 @@ export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
             ))}
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 mt-6"><Button variant="outline" onClick={() => router.push('/')}>Home</Button><Button icon="tag" onClick={() => router.push('/listings?tab=Upcoming')}>My Listings</Button></div>
+        <div className="grid grid-cols-2 gap-3 mt-6"><Button variant="outline" onClick={() => router.push('/')}>Home</Button><Button icon="history" onClick={() => router.push('/listings?tab=In%20progress')}>Sell History</Button></div>
       </Card>
     </PageWrap>
   );
@@ -309,11 +336,7 @@ export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
       <h1 className="text-[26px] font-extrabold tracking-tight text-ink-900">What Would You Like to Sell?</h1>
       <p className="text-[14px] text-ink-500 mt-1.5">Select property type to get started.</p>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mt-6">
-        {PROPERTY_TYPES.map((t) => { const on = type === t.id; return (
-          <button type="button" key={t.id} onClick={() => requireAuth(() => { setType(t.id); setF((o) => ({ ...o, subType: '' })); setPicking(false); })} className={cx('rounded-2xl border p-5 flex flex-col items-center gap-3 transition group', on ? 'border-brand-600 bg-brand-50 ring-2 ring-brand-100' : 'border-ink-200 hover:border-brand-300 hover:shadow-md hover:-translate-y-0.5')}>
-            <div className={cx('w-14 h-14 rounded-2xl grid place-items-center transition', on ? 'bg-brand-600' : 'bg-brand-50 group-hover:bg-brand-100')}><Icon name={t.icon} size={24} color={on ? '#fff' : '#1A6FFF'} /></div>
-            <div className="text-center min-h-[34px]"><div className={cx('text-[13.5px] font-bold leading-tight', on ? 'text-brand-700' : 'text-ink-800')}>{t.label}</div>{t.sub && <div className="text-[11.5px] text-emerald-600 font-medium mt-0.5 leading-tight">{t.sub}</div>}</div>
-          </button>); })}
+        {PROPERTY_TYPES.map((t) => <CatTile key={t.id} t={t} active={type === t.id} onClick={() => requireAuth(() => { setType(t.id); setF((o) => ({ ...o, subType: '' })); setPicking(false); })} />)}
       </div>
       <Card className="p-5 mt-6 flex items-center gap-4 bg-brand-50/50 !border-brand-100">
         <div className="w-11 h-11 rounded-xl bg-white grid place-items-center shrink-0"><Icon name="info" size={20} color="#1A6FFF" /></div>
@@ -336,9 +359,34 @@ export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
   const typeBanner = (
     <div className="mb-5">
       <div className="flex items-center gap-3 rounded-2xl bg-brand-50 border border-brand-100 p-3.5">
-        <div className="w-9 h-9 rounded-xl bg-white grid place-items-center shrink-0"><Icon name={typeObj.icon} size={18} color="#1A6FFF" /></div>
+        {/* eslint-disable-next-line @next/next/no-img-element -- decorative category art from the design */}
+        <img src={catImg(typeObj.id)} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" />
         <div className="flex-1 min-w-0"><div className="text-[14px] font-bold text-brand-700">{typeObj.label}{typeObj.sub ? ' ' + typeObj.sub : ''} Selected</div></div>
         <button type="button" aria-label="Change type" onClick={() => setPicking(true)} className="w-8 h-8 grid place-items-center rounded-lg hover:bg-white transition"><Icon name="pencil" size={16} color="#1A6FFF" /></button>
+      </div>
+    </div>
+  );
+
+  const seniorCallBack = () => {
+    if (calling) return;
+    setCalling(true);
+    requestSeniorCallback('sell')
+      .then(() => toast('Your advisor will call you within 30 minutes', 'phone'))
+      .catch((e: unknown) => toastError(errorMessage(e, 'Could not request a call back.')))
+      .finally(() => setCalling(false));
+  };
+  const seniorAssist = senior && (
+    <div className="mb-5 rounded-2xl border border-violet-100 bg-violet-50/60 p-4">
+      <div className="flex items-start gap-3">
+        <div className="w-10 h-10 rounded-xl bg-white grid place-items-center shrink-0"><Icon name="heart-handshake" size={19} color="#7C3AED" /></div>
+        <div className="flex-1 min-w-0">
+          <div className="text-[14px] font-bold text-ink-900">Senior Citizen assisted selling</div>
+          <div className="text-[12.5px] text-ink-600 mt-0.5">A dedicated advisor helps you at every step. Fill in what you can; we&apos;ll complete the rest with you.</div>
+          <div className="grid sm:grid-cols-2 gap-x-4 gap-y-1.5 mt-3">
+            {SENIOR_SELL.map(([ic, t]) => <div key={t} className="flex items-center gap-2 text-[12.5px] font-medium text-ink-700"><Icon name={ic} size={14} color="#7C3AED" />{t}</div>)}
+          </div>
+          <Button variant="outline" size="sm" icon="phone" className="mt-3.5" loading={calling} onClick={seniorCallBack}>Request a call back</Button>
+        </div>
       </div>
     </div>
   );
@@ -365,14 +413,15 @@ export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
               <h2 className="text-[18px] font-bold text-ink-900 mb-1">Basic Details</h2>
               <p className="text-[13px] text-ink-500 mb-5">Tell us about your property.</p>
               {typeBanner}
+              {seniorAssist}
               <div className="space-y-4">
                 <FieldRow label="Property Title" required hint={`${f.title.length}/100 characters${f.title.trim() && f.title.trim().length < MIN_TITLE ? ` · at least ${MIN_TITLE}` : ''}`}>
                   <TextInput icon="type" maxLength={100} value={f.title} onChange={set('title')} placeholder="e.g. Bright 3 BHK in Adyar" />
                 </FieldRow>
-                {subList.length > 0 && <FieldRow label="Property Sub-Type">
+                {subList.length > 0 && <FieldRow label={senior ? 'Property Type' : 'Property Sub-Type'}>
                   <div className="relative">
-                    <select aria-label="Property sub-type" value={f.subType} onChange={set('subType')} className="w-full h-12 px-3.5 pr-10 bg-white border border-ink-200 rounded-xl outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 text-[14px] text-ink-900 appearance-none">
-                      <option value="">Select sub-type</option>{subList.map((s) => <option key={s} value={s}>{s}</option>)}
+                    <select aria-label={senior ? 'Property type' : 'Property sub-type'} value={f.subType} onChange={set('subType')} className="w-full h-12 px-3.5 pr-10 bg-white border border-ink-200 rounded-xl outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 text-[14px] text-ink-900 appearance-none">
+                      <option value="">{senior ? 'Select property type' : 'Select sub-type'}</option>{subList.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                     <Icon name="chevron-down" size={18} color="#94A3B8" className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
@@ -498,7 +547,7 @@ export function SellWizard({ draftId: resumeId }: { draftId?: string }) {
                   <PhotoPlaceholder tag={ph.key} style={{ height: '100%' }}><CoverImg src={ph.url || ph.preview} /></PhotoPlaceholder>
                   {ph.uploading && <div className="absolute inset-0 bg-black/40 grid place-items-center"><Icon name="loader-circle" size={22} color="#fff" style={{ animation: 'spin .8s linear infinite' }} /></div>}
                   {idx === 0 && !ph.uploading && <span className="absolute top-1.5 left-1.5 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">COVER</span>}
-                  {!ph.uploading && <button type="button" aria-label="Remove photo" onClick={() => setPhotos((ps) => ps.filter((x) => x.key !== ph.key))} className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-500 grid place-items-center shadow"><Icon name="x" size={13} color="#fff" /></button>}
+                  {!ph.uploading && <button type="button" aria-label="Remove photo" onClick={() => removePhoto(ph.key)} className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-500 grid place-items-center shadow"><Icon name="x" size={13} color="#fff" /></button>}
                 </div>))}
                 <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="aspect-square rounded-xl border-2 border-dashed border-ink-300 grid place-items-center hover:border-brand-400 hover:bg-brand-50 transition disabled:opacity-60"><div className="text-center"><Icon name="plus" size={24} color="#94A3B8" /><div className="text-[11px] text-ink-400 mt-1">Add</div></div></button>
               </div>

@@ -6,9 +6,11 @@ import { Icon } from '../ui/Icon';
 import { Button } from '../ui/Button';
 import { Card, Toggle } from '../ui/Card';
 import { PageWrap, SectionHead } from '../ui/PageWrap';
+import { FieldRow, FormError, TextInput } from '../ui/FormFields';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { useBack } from '../../hooks/useNavigation';
+import { setPassword } from '../../services/authService';
 import { getMe, updateMe } from '../../services/userService';
 import { errorMessage } from '../../services/api';
 import { readPref, writePref } from '../../lib/authStorage';
@@ -42,7 +44,7 @@ export function Settings() {
       <Sec title="Account">
         <Row icon="user-cog" title="Account Settings" sub="Profile, phone number, session" onClick={() => go('/settings/account')} />
         <Row icon="bell" title="Notification Settings" sub="Push, WhatsApp, SMS, email" onClick={() => go('/settings/notifications')} />
-        <Row icon="sliders-horizontal" title="App Settings" sub="Language, location" onClick={() => go('/settings/app', false)} />
+        <Row icon="sliders-horizontal" title="App Settings" sub="Location" onClick={() => go('/settings/app', false)} />
         <Row icon="lock" title="Privacy & data" sub="Control how your data is used" onClick={() => go('/settings/privacy')} />
       </Sec>
       <Sec title="Support">
@@ -68,6 +70,7 @@ export function AccountSettings() {
         <div className="mt-3"><div className="text-[15px] font-bold text-ink-900">{displayName(user)}</div><div className="text-[13.5px] font-semibold text-ink-500">+91 {mobileOf(user)}</div><div className="text-[13px] text-ink-400">{user?.email || 'Email not added'}</div></div>
         <button type="button" onClick={() => router.push('/profile/edit')} className="w-full h-12 rounded-xl border border-ink-200 text-[14.5px] font-bold text-ink-800 mt-4 hover:bg-ink-50 transition">Edit Profile</button>
         <button type="button" onClick={() => router.push('/profile/change-phone')} className="w-full h-12 rounded-xl border border-ink-200 text-[14.5px] font-bold text-ink-800 mt-3 hover:bg-ink-50 transition">Change Phone Number</button>
+        <button type="button" onClick={() => router.push('/settings/password')} className="w-full h-12 rounded-xl border border-ink-200 text-[14.5px] font-bold text-ink-800 mt-3 hover:bg-ink-50 transition">{user?.hasPassword ? 'Change Password' : 'Create Password'}</button>
       </Card>
       <Card className="p-5 mt-4">
         <h3 className="text-[16px] font-bold text-ink-900">Session</h3>
@@ -75,6 +78,67 @@ export function AccountSettings() {
         <button type="button" onClick={openLogout} className="w-full h-12 rounded-xl bg-ink-900 text-white text-[15px] font-bold mt-4 hover:bg-ink-800 transition">Logout</button>
       </Card>
       <button type="button" onClick={() => router.push('/settings/delete-account')} className="w-full flex items-center justify-center gap-2 text-[14.5px] font-bold text-rose-600 mt-6 hover:underline"><Icon name="trash-2" size={17} color="#E11D48" />Delete Account</button>
+    </PageWrap>
+  );
+}
+
+function passwordIsStrong(value: string) {
+  return value.length >= 8 && (/[A-Z]/.test(value) || /\d/.test(value));
+}
+
+/** Create a first password, or replace the current one. */
+export function ChangePassword() {
+  const back = useBack('/settings/account');
+  const { user, setUser } = useSession();
+  const { toast, toastError } = useToast();
+  const hasPassword = Boolean(user?.hasPassword);
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const strong = passwordIsStrong(next);
+  const valid = strong && next === confirm && (!hasPassword || current.length > 0);
+
+  const save = async () => {
+    if (!valid || busy) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await setPassword(next, hasPassword ? current : undefined);
+      if (user) setUser({ ...user, hasPassword: true });
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      toast(hasPassword ? 'Password updated' : 'Password created');
+    } catch (e) {
+      const message = errorMessage(e, 'Could not save the password.');
+      setErr(message);
+      toastError(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <PageWrap className="!max-w-[720px]">
+      <button type="button" onClick={back} className="flex items-center gap-2 text-[17px] font-extrabold tracking-tight text-ink-900 mb-5"><Icon name="arrow-left" size={19} />{hasPassword ? 'Change Password' : 'Create Password'}</button>
+      <Card className="p-5">
+        <p className="text-[13.5px] text-ink-500 mb-4">{hasPassword ? 'Enter your current password, then choose a new one.' : 'This account signs in with a code. Add a password so you can sign in either way.'}</p>
+        <div className="space-y-4">
+          {hasPassword && <FieldRow label="Current password" required><TextInput icon="lock" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="Enter current password" /></FieldRow>}
+          <FieldRow label={hasPassword ? 'New password' : 'Password'} required hint="At least 8 characters, with a number or a capital letter">
+            <TextInput icon="lock" type="password" value={next} onChange={(e) => setNext(e.target.value)} placeholder="At least 8 characters" />
+          </FieldRow>
+          <FieldRow label="Confirm password" required>
+            <TextInput icon="lock" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Re-enter password" />
+          </FieldRow>
+        </div>
+        {next.length > 0 && !strong && <p className="text-[12.5px] font-medium text-rose-600 mt-3">Add a number or a capital letter.</p>}
+        {confirm.length > 0 && confirm !== next && <p className="text-[12.5px] font-medium text-rose-600 mt-2">Passwords don&apos;t match.</p>}
+        <FormError message={err} />
+        <Button className="w-full mt-5" loading={busy} disabled={!valid} onClick={() => void save()}>{hasPassword ? 'Update password' : 'Save password'}</Button>
+      </Card>
     </PageWrap>
   );
 }
@@ -135,21 +199,10 @@ export function NotifSettings() {
 export function AppSettings() {
   const router = useRouter();
   const back = useBack('/settings');
-  const { signedIn, user, setUser, requireAuth } = useSession();
+  const { signedIn, setUser, requireAuth } = useSession();
   const { toast, toastError } = useToast();
   const [loc, setLoc] = useState(() => readPref('location') || 'gps');
   const [locating, setLocating] = useState(false);
-  const saved = user?.preferences?.language;
-  const [lang, setLang] = useState<string>(() => (saved === 'ta' || saved === 'Tamil' ? 'Tamil' : saved ? 'English' : readPref('language') || 'English'));
-
-  const pickLang = (l: 'English' | 'Tamil') => {
-    const prev = lang;
-    setLang(l);
-    writePref('language', l);
-    toast(`Language: ${l}`);
-    if (!signedIn) return;
-    updateMe({ preferences: { language: l } }).then(setUser).catch((e) => { setLang(prev); toastError(errorMessage(e, 'Could not save your language.')); });
-  };
 
   const useGps = () => requireAuth(() => {
     if (!navigator.geolocation) { toastError('GPS is not available on this device', 'crosshair'); return; }
@@ -168,11 +221,7 @@ export function AppSettings() {
   return (
     <PageWrap className="!max-w-[1120px] web-split">
       <button type="button" onClick={back} className="flex items-center gap-2 text-[17px] font-extrabold tracking-tight text-ink-900 mb-6"><Icon name="arrow-left" size={19} />App Settings</button>
-      <div className="text-[12px] font-semibold text-ink-400 uppercase tracking-wide mb-2">Language</div>
-      <div className="grid grid-cols-2 gap-3">
-        {(['English', 'Tamil'] as const).map((l) => <button type="button" key={l} onClick={() => pickLang(l)} className={cx('h-14 rounded-2xl text-[15px] font-bold border transition', lang === l ? 'bg-brand-50 border-brand-500 text-brand-700 ring-2 ring-brand-100' : 'bg-white border-ink-200 text-ink-700 hover:border-brand-300')}>{l}</button>)}
-      </div>
-      <div className="text-[12px] font-semibold text-ink-400 uppercase tracking-wide mt-6 mb-2">Location</div>
+      <div className="text-[12px] font-semibold text-ink-400 uppercase tracking-wide mb-2">Location</div>
       <div className="space-y-3">
         {([['gps', 'crosshair', 'Use GPS', 'Auto-detect my location', useGps], ['manual', 'map-pin', 'Manual entry', 'Pick city and area myself', useManual]] as const).map(([id, ic, t, sub, fn]) => (
           <button type="button" key={id} onClick={fn} disabled={locating && id === 'gps'} className={cx('w-full flex items-center gap-3.5 rounded-2xl border p-4 text-left transition', loc === id ? 'bg-brand-50 border-brand-500 ring-2 ring-brand-100' : 'bg-white border-ink-200 hover:border-brand-300')}>

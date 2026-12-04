@@ -10,6 +10,7 @@ import { PageWrap, SectionHead } from '../ui/PageWrap';
 import { Wave, gradFor } from '../ui/Photo';
 import { ErrorState, InlineNote, Loading } from '../ui/StateViews';
 import { useMyEnquiries } from '../../hooks/useEnquiries';
+import { useRecordRefresh, useStatusPoll } from '../../lib/realtime';
 import { useSession } from '../../context/SessionContext';
 import { cx, formatINR, shortDate } from '../../lib/format';
 import { ENQ_LAST, ENQ_STEPS, enquiryBadge, enquiryGroup, enquiryNote, enquiryStepIndex } from '../../lib/pipelines';
@@ -22,6 +23,8 @@ export function EnquiriesList() {
   const kyc = user?.kycStatus === 'verified';
   const [filter, setFilter] = useState('All');
   const { data, loading, error, reload } = useMyEnquiries(true);
+  useRecordRefresh(reload);
+  useStatusPoll(reload, true, 20000);
   const all = data?.items ?? [];
   const rows = all.filter((r) => filter === 'All' || enquiryGroup(r) === filter.toLowerCase());
   return (

@@ -68,7 +68,7 @@ export function VisitsList() {
               return (
                 <Card key={v._id} className="p-5">
                   <div className="flex items-start justify-between gap-3">
-                    <div><h3 className="text-[16px] font-bold text-ink-900">{title}</h3><div className="text-[13px] text-ink-500 mt-0.5">{v.visitType === 'virtual' ? 'Video call' : 'Site visit'}{location ? ` · ${location}` : ''}</div></div>
+                    <div><h3 className="text-[16px] font-bold text-ink-900">{title}</h3><div className="text-[13px] text-ink-500 mt-0.5">With your Builtglory advisor · {v.visitType === 'virtual' ? 'Video call' : 'Site visit'}{location ? ` · ${location}` : ''}</div></div>
                     <Tag tone={g === 'completed' ? 'green' : g === 'cancelled' ? 'rose' : 'brand'}>{v.status === 'missed' ? 'missed' : g}</Tag>
                   </div>
                   <div className="flex items-center gap-5 text-[13px] font-semibold text-brand-600 mt-3">

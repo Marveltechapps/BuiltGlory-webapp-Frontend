@@ -23,9 +23,12 @@ export function loginWithPassword(identifier: string, password: string) {
   return apiSend<AuthSession>('POST', '/auth/customer/password/login', { identifier, password });
 }
 
-/** PUT /me/password — set a password on the signed-in account. */
-export function setPassword(password: string) {
-  return apiSend<{ updated: boolean }>('PUT', '/me/password', { password });
+/** PUT /me/password — create a password, or change it when currentPassword is sent. */
+export function setPassword(password: string, currentPassword?: string) {
+  return apiSend<{ updated: boolean; hasPassword?: boolean }>('PUT', '/me/password', {
+    password,
+    ...(currentPassword ? { currentPassword } : {}),
+  });
 }
 
 /** POST /auth/customer/password/forgot — sends a reset OTP to an account that already has a password. */

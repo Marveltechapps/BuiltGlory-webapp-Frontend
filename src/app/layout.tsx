@@ -10,5 +10,5 @@ export const metadata: Metadata = { title: 'Builtglory — Web App', description
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="en" className={inter.variable}><body><Providers>{children}</Providers></body></html>;
+  return <html lang="en" className={inter.variable}><body className="bg-[#F1F5F9] text-ink-900"><Providers>{children}</Providers></body></html>;
 }

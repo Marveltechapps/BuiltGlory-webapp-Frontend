@@ -1,8 +1,8 @@
 'use client';
 
 import { useApiQuery } from './useApiQuery';
-import { listContent } from '../services/contentService';
+import { listContent, type ContentSection } from '../services/contentService';
 
-export function useContent(section: 'faq' | 'legal' | 'about') {
+export function useContent(section: ContentSection) {
   return useApiQuery((signal) => listContent(section, signal), [section]);
 }

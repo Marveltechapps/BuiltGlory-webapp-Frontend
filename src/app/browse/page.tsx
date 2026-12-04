@@ -1,6 +1,8 @@
 import { BrowseView } from '../../components/property/BrowseView';
 
-export default async function BrowsePage({ searchParams }: { searchParams: Promise<{ type?: string; search?: string }> }) {
-  const { type, search } = await searchParams;
-  return <BrowseView key={`${type ?? ''}|${search ?? ''}`} initialType={type} initialSearch={search} />;
+type BrowseSearch = { type?: string; search?: string; nri?: string; all?: string };
+
+export default async function BrowsePage({ searchParams }: { searchParams: Promise<BrowseSearch> }) {
+  const { type, search, nri, all } = await searchParams;
+  return <BrowseView key={`${type ?? ''}|${search ?? ''}|${nri ?? ''}|${all ?? ''}`} initialType={type} initialSearch={search} initialNri={!!nri} showAll={!!all} />;
 }

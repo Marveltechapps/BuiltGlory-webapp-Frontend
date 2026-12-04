@@ -15,6 +15,7 @@ import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { closeTicket, createTicket, getLiveChat, getTicket, markTicketRead, reopenTicket, replyToTicket, startLiveChat } from '../../services/supportService';
 import { uploadDocument } from '../../services/documentService';
+import { fileError } from '../../lib/files';
 import { errorMessage } from '../../services/api';
 import { TICKET_CATEGORIES, TICKET_CATEGORY_LABEL } from '../../lib/catalog';
 import { cx, dateTime, dayLabel, timeLabel } from '../../lib/format';
@@ -60,7 +61,10 @@ export function LiveChat() {
     setPending((p) => [...p, text]);
     setBusy(true);
     try {
-      chat.setData(t ? await replyToTicket(t._id, text) : await startLiveChat(text));
+      let next = t ? await replyToTicket(t._id, text) : await startLiveChat(text);
+      const latest = next.responses?.at(-1)?.message ?? next.message;
+      if (!t && latest !== text) next = await replyToTicket(next._id, text);
+      chat.setData(next);
     } catch (e) {
       setTxt(text);
       toastError(errorMessage(e, 'Message not sent.'));
@@ -126,7 +130,16 @@ export function RaiseTicket() {
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<SupportTicket | null>(null);
 
-  const onFile = (e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; setFile(f); if (f) toast('Screenshot attached', 'paperclip'); };
+  const onFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] ?? null;
+    e.target.value = '';
+    if (!f) { setFile(null); return; }
+    const message = fileError(f, 'document');
+    if (message) { setFile(null); setErr(`${f.name}: ${message}`); return; }
+    setErr(null);
+    setFile(f);
+    toast('Screenshot attached', 'paperclip');
+  };
   const submit = async () => {
     setBusy(true);
     setErr(null);

@@ -56,6 +56,9 @@ export interface ContentItem {
   body?: string;
   category?: string;
   imageUrl?: string;
+  /** Call to action (banner items): `target` is an in-app path or an absolute URL. */
+  cta?: { label?: string; target?: string };
+  tags?: string[];
   order?: number;
   metadata?: {
     icon?: string;

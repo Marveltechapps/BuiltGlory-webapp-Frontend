@@ -56,3 +56,36 @@ export function requestCallback(slot: CallbackSlot, sourceScreen: string) {
 export function requestPropertyCallback(body: { propertyId: string; reason: string; category?: 'property_inquiry' | 'pricing' | 'general'; bestTimePreference?: CallbackSlot; preferredTime?: string }) {
   return apiSend<unknown>('POST', '/callbacks', { source: 'property_detail', sourceScreen: 'enquiry_status', category: body.category ?? 'property_inquiry', ...body });
 }
+
+/** POST /callbacks — Senior Citizen assisted buying / selling "Request a call back" (same payload as the mobile app). */
+export function requestSeniorCallback(mode: 'buy' | 'sell') {
+  return apiSend<unknown>('POST', '/callbacks', {
+    source: 'help_support',
+    sourceScreen: mode === 'buy' ? 'web_buy_senior' : 'web_sell_senior',
+    category: 'property_inquiry',
+    reason: mode === 'buy' ? 'Senior Citizen assisted buying — call back request' : 'Senior Citizen assisted selling — call back request',
+  });
+}
+
+const OBJECT_ID = /^[a-fA-F0-9]{24}$/;
+
+/** POST /callbacks — NRI Maintenance request; the relationship manager calls back with a quote (same payload as the mobile app). */
+export function requestNriMaintenance(body: { propertyId?: string; propertyTitle?: string; services: string[]; name: string; country: string; mobile: string; email?: string }) {
+  const reason = [
+    'NRI Maintenance request',
+    `Services: ${body.services.join(', ')}`,
+    `Name: ${body.name}`,
+    `Country: ${body.country}`,
+    `Mobile/WhatsApp: ${body.mobile}`,
+    body.email && `Email: ${body.email}`,
+    body.propertyTitle && `Property: ${body.propertyTitle}`,
+  ].filter(Boolean).join(' · ').slice(0, 1000);
+  const propertyId = body.propertyId && OBJECT_ID.test(body.propertyId) ? body.propertyId : undefined;
+  return apiSend<unknown>('POST', '/callbacks', {
+    source: propertyId ? 'property_detail' : 'help_support',
+    sourceScreen: 'web_nri_maintenance',
+    category: 'general',
+    ...(propertyId ? { propertyId } : {}),
+    reason,
+  });
+}

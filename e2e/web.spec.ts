@@ -1,24 +1,73 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('home shows the live catalog count', async ({ page }) => {
+/** Visitors land on Home as guests; account pages sit behind a sign-in prompt. */
+
+/** The Home 'Browse by category' grid (the nav bar and footer repeat some category names). */
+const categories = (page: Page) => page.locator('section', { has: page.getByRole('heading', { name: 'Browse by category' }) });
+
+const noSideScroll = async (page: Page) => {
+  const overflow = await page.evaluate(() => {
+    const main = document.getElementById('wa-main');
+    return Math.max(document.documentElement.scrollWidth - window.innerWidth, main ? main.scrollWidth - main.clientWidth : 0);
+  });
+  expect(overflow).toBeLessThanOrEqual(1);
+};
+
+test('a visitor lands on Home as a guest', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Continue as Guest' }).click();
-  await expect(page.getByText('Live listings')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Buy smart/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 });
 
-test('visits and deals ask for a customer session', async ({ page }) => {
+test('home shows categories, the organic slide and the live catalog', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Continue as Guest' }).click();
+  await expect(page.getByRole('heading', { name: 'Browse by category' })).toBeVisible();
+  await expect(categories(page).getByRole('button', { name: /^Senior\s*Citizen$/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^All properties/ })).toBeVisible();
+  await expect(page.getByText(/\d+ (home or plot|homes and plots) · for sale and upcoming launches/)).toBeVisible();
+  await page.getByRole('button', { name: 'Show slide 2: Organic' }).click();
+  await expect(page.getByRole('heading', { name: /Organic Home\.\s*Physical and Mind Wellness\./ })).toBeVisible();
+  await page.getByRole('button', { name: 'Explore organic homes' }).click();
+  await expect(page).toHaveURL(/\/organic$/);
+});
+
+test('Organic page groups the live listings by tab', async ({ page }) => {
+  await page.goto('/organic?sub=plot');
+  await expect(page.getByRole('heading', { name: 'Find your organic space' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /^Plot/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Plot listings' })).toBeVisible();
+  await page.getByRole('tab', { name: /^All/ }).click();
+  await expect(page.getByRole('heading', { name: 'All listings' })).toBeVisible();
+  await expect(page.getByText('Sample reading')).toBeVisible();
+});
+
+test('the Organic category tile and top link open the Organic page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await categories(page).getByRole('button', { name: /^Organic\s*Home$/ }).click();
+  await expect(page).toHaveURL(/\/organic\?sub=homes$/);
+  await expect(page.getByRole('tab', { name: /^Homes/ })).toHaveAttribute('aria-selected', 'true');
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Organic', exact: true }).click();
+  await expect(page).toHaveURL(/\/organic$/);
+});
+
+test('NRI Services and Senior Citizen open their buying modes', async ({ page }) => {
+  await page.goto('/browse?nri=1');
+  await expect(page.getByText('Buying from abroad (NRI)')).toBeVisible();
+  await page.goto('/browse?type=senior');
+  await expect(page.getByRole('heading', { name: 'Senior-friendly homes' })).toBeVisible();
+  await expect(page.getByText('Senior Citizen assisted buying')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Request a call back' })).toBeVisible();
+});
+
+test('visits, deals and sell history ask for a customer session', async ({ page }) => {
   await page.goto('/visits');
   await expect(page.getByText('Sign in to see your visits')).toBeVisible();
   await page.goto('/deals');
   await expect(page.getByText('Sign in to see your deals')).toBeVisible();
-});
-
-test('a fresh visit is stopped by the customer auth gate', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Continue as Guest' })).toBeVisible();
-  await expect(page.getByText('Live listings')).toHaveCount(0);
+  await page.goto('/listings');
+  await expect(page.getByText('Sign in to see your listings')).toBeVisible();
 });
 
 test('login offers password and OTP without sending a code', async ({ page }) => {
@@ -30,10 +79,9 @@ test('login offers password and OTP without sending a code', async ({ page }) =>
 });
 
 test('search and protected areas render for a guest', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Continue as Guest' }).click();
   await page.goto('/search');
   await expect(page.getByRole('textbox', { name: 'Search' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Browse by type' })).toBeVisible();
   await page.goto('/favorites');
   await expect(page.getByText('Sign in to see saved properties')).toBeVisible();
   await page.goto('/support');
@@ -42,29 +90,21 @@ test('search and protected areas render for a guest', async ({ page }) => {
   await expect(page.getByText('Sign in to see notifications')).toBeVisible();
 });
 
-test('browse filters fit a phone, a tablet, and a desktop', async ({ page }) => {
-  test.setTimeout(60_000);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Continue as Guest' }).click();
-
-  const openBrowse = async (width: number, height: number) => {
+// Android / iOS phone widths, a tablet and a desktop.
+for (const [name, width, height] of [['Android phone', 360, 800], ['iPhone', 390, 844], ['tablet', 768, 1024], ['desktop', 1440, 900]] as const) {
+  test(`key screens fit a ${name} (${width}px) without sideways scrolling`, async ({ page }) => {
+    test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
-    await page.goto('/browse');
-    await page.getByRole('button', { name: 'Apartment', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Properties for sale' })).toBeVisible();
-  };
-
-  await openBrowse(390, 844);
-  const mobileFilters = page.getByRole('button', { name: /^Filters/ });
-  await expect(mobileFilters).toBeVisible();
-  await mobileFilters.click();
-  await expect(page.getByText('Bedrooms')).toBeVisible();
-  await expect(page.getByRole('button', { name: '5+ BHK' })).toBeVisible();
-
-  await openBrowse(768, 1024);
-  await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible();
-
-  await openBrowse(1440, 900);
-  await expect(page.getByText('Bedrooms')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Filters/ })).toHaveCount(0);
-});
+    for (const path of ['/', '/organic', '/search', '/sell', '/browse?type=apartment']) {
+      await page.goto(path);
+      await page.waitForLoadState('networkidle');
+      await noSideScroll(page);
+    }
+    await expect(page.getByRole('heading', { name: 'Apartment for sale' })).toBeVisible();
+    await page.getByRole('button', { name: 'Beds' }).click();
+    await expect(page.getByRole('button', { name: '5+ BHK' })).toBeVisible();
+    const mapToggle = page.getByRole('button', { name: /^(Map|List)$/ });
+    if (width < 1024) await expect(mapToggle).toBeVisible();
+    else await expect(mapToggle).toHaveCount(0);
+  });
+}
