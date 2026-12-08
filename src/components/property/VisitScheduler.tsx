@@ -17,7 +17,8 @@ import { useToast } from '../../context/ToastContext';
 import { createVisit, getVisitAvailability, rescheduleVisit } from '../../services/visitService';
 import { errorMessage } from '../../services/api';
 import { MONTHS, cx, formatINR, isoDay, longDate } from '../../lib/format';
-import { mapsUrl, propertyLocation, propertyPhotos } from '../../lib/property';
+import { directionsUrl, propertyLocation, propertyPhotos } from '../../lib/property';
+import { advisorName } from '../../lib/advisor';
 import { enquiryGroup } from '../../lib/pipelines';
 import type { Visit, VisitType } from '../../types/visit';
 
@@ -133,12 +134,12 @@ export function VisitScheduler({ propertyId, enquiryId, visitId, visitType = 'ph
             <div className="min-w-0"><div className="text-[14px] font-bold text-ink-900 truncate">{p.title}</div><div className="text-[12px] text-ink-400">{propertyLocation(p)}</div><div className="text-[13px] font-semibold text-brand-600 mt-0.5">{formatINR(p.price)}</div></div>
           </div>
           <div className="p-4 grid grid-cols-2 gap-3">
-            <div><div className="text-[11px] text-ink-400">Advisor</div><div className="text-[13.5px] font-bold text-ink-900">Builtglory team</div></div>
+            <div><div className="text-[11px] text-ink-400">Advisor</div><div className="text-[13.5px] font-bold text-ink-900">{advisorName(p.assignedAdvisor) ?? 'Builtglory team'}</div></div>
             <div><div className="text-[11px] text-ink-400">Reference</div><div className="text-[13.5px] font-bold text-ink-900">#{done.referenceId}</div></div>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3 mt-5">
-          <Button variant="outline" icon="map-pin" onClick={() => window.open(mapsUrl(p), '_blank', 'noopener,noreferrer')}>Directions</Button>
+          <a href={directionsUrl(p)} target="_blank" rel="noopener noreferrer" className="h-11 rounded-lg border border-brand-600 text-brand-700 bg-white hover:bg-brand-50 font-bold text-[14px] flex items-center justify-center gap-2 transition"><Icon name="map-pin" size={17} />Directions ↗</a>
           <Button variant="outline" icon="calendar" onClick={() => { setRescheduleId(done._id); setDone(null); setSel(null); setSlot(null); }}>Change Time</Button>
         </div>
         <Button size="lg" className="w-full mt-3" icon="calendar-check" onClick={() => router.push('/visits')}>Go to My Visits</Button>

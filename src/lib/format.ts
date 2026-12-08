@@ -40,6 +40,12 @@ export const mediumDate = (value?: string | Date | null) => {
   return d ? `${MONTHS_SHORT[d.getMonth()]} ${String(d.getDate()).padStart(2, '0')}, ${d.getFullYear()}` : '';
 };
 
+/** "20 Jun 2026" */
+export const dayMonthYear = (value?: string | Date | null) => {
+  const d = toDate(value);
+  return d ? `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}` : '';
+};
+
 /** "June 20, 2026" */
 export const longDate = (value?: string | Date | null) => {
   const d = toDate(value);

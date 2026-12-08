@@ -133,7 +133,7 @@ export function TopNav({ onMenu, onAuth }: { onMenu: () => void; onAuth: (mode: 
           </>
         ) : (
           <div className="flex items-center gap-1 ml-1">
-            <button type="button" onClick={() => onAuth('login')} className="h-10 px-3 rounded-lg text-[15px] font-bold text-ink-900 hover:text-brand-700 transition">Sign in</button>
+            <button type="button" onClick={() => onAuth('login')} className="h-10 px-2 sm:px-3 rounded-lg text-[14px] sm:text-[15px] font-bold text-ink-900 hover:text-brand-700 transition whitespace-nowrap">Sign in</button>
             <button type="button" onClick={() => onAuth('signup')} className="hidden sm:block h-10 px-4 rounded-lg bg-brand-600 text-white text-[14px] font-bold hover:bg-brand-700 transition">Join</button>
           </div>
         )}

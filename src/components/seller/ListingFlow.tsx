@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '../ui/Icon';
-import { LogoMark } from '../ui/LogoMark';
+import { BrandLogo } from '../ui/LogoMark';
 import { Button } from '../ui/Button';
 import { Card, Empty } from '../ui/Card';
 import { PageWrap, SectionHead } from '../ui/PageWrap';
@@ -24,7 +24,7 @@ import { errorMessage } from '../../services/api';
 import { cx, formatINR, formatRupees, longDate, mediumDate } from '../../lib/format';
 import { fileError } from '../../lib/files';
 import { LISTING_STEPS, listingGroup, listingSold, listingStepIndex, listingStepTimes, listingStepVisual, offerAccepted } from '../../lib/pipelines';
-import { daysBetween, listingArea, listingChips, listingConfig, listingFloor } from '../../lib/listing';
+import { acquisitionStageLabel, daysBetween, listingArea, listingChips, listingConfig, listingFloor, listingStatusLabel } from '../../lib/listing';
 import { typeLabel } from '../../lib/catalog';
 import { PhotoPlaceholder } from '../ui/Photo';
 import type { RegistrationAppointment, SellDocument, SellerActivity } from '../../types/sellRequest';
@@ -163,7 +163,7 @@ export function ListingStatus({ id }: { id: string }) {
   const details: Array<[string, string]> = [
     ['Type', typeLabel(l.propertyType)], ['Configuration', listingConfig(l) ?? '—'], ['Built-up area', listingArea(l) ?? '—'], ['Facing', l.specifications?.facing ?? '—'],
     ['Floor', listingFloor(l) ?? '—'], ['Property age', l.specifications?.propertyAge ?? '—'], ['Submitted', mediumDate(l.submittedAt) || '—'],
-    ['Status', l.status.replace(/_/g, ' ')],
+    ['Status', listingStatusLabel(l.status)],
   ];
   return (
     <PageWrap className="!max-w-[1120px] web-split">
@@ -415,11 +415,11 @@ function TermSheet({ id, a, onClose }: { id: string; a: SellerActivity; onClose:
         </div>
         <div className="flex-1 overflow-y-auto bg-ink-100 p-5">
           <div className="bg-white rounded-lg shadow-sm mx-auto p-7" style={{ maxWidth: 400 }}>
-            <div className="flex items-center gap-2 pb-4 border-b border-ink-100"><LogoMark className="w-8 h-8 rounded-lg" /><div><div className="text-[13px] font-extrabold text-ink-900">Builtglory</div><div className="text-[9px] text-ink-400 uppercase tracking-wide">Term Sheet</div></div></div>
+            <div className="flex items-center gap-2 pb-4 border-b border-ink-100"><BrandLogo className="h-7 w-auto" /><div className="ml-auto text-[9px] text-ink-500 uppercase tracking-wide">Term Sheet</div></div>
             <div className="text-[15px] font-extrabold text-ink-900 mt-4">Sale Term Sheet</div>
             <div className="text-[10px] text-ink-400">Ref: {a.acquisition?.referenceId || a.sellRequest.referenceId} · {title(a)}</div>
             <div className="space-y-2 mt-4 text-[11px]">
-              {[['Property', title(a)], ['Agreed price', amount ? formatINR(amount) : '—'], ['Token amount', token ? formatINR(token.amount) : '—'], ['Balance', balance ? formatINR(balance.amount) : '—'], ['Stage', (a.acquisition?.stage || a.sellRequest.status).replace(/_/g, ' ')], ['Payment mode', 'Bank transfer (escrow)']].map(([k, v]) => (
+              {[['Property', title(a)], ['Agreed price', amount ? formatINR(amount) : '—'], ['Token amount', token ? formatINR(token.amount) : '—'], ['Balance', balance ? formatINR(balance.amount) : '—'], ['Stage', a.acquisition?.stage ? acquisitionStageLabel(a.acquisition.stage) : listingStatusLabel(a.sellRequest.status)], ['Payment mode', 'Bank transfer (escrow)']].map(([k, v]) => (
                 <div key={k} className="flex justify-between border-b border-dashed border-ink-100 pb-1.5"><span className="text-ink-500">{k}</span><span className="font-bold text-ink-900">{v}</span></div>
               ))}
             </div>
@@ -478,7 +478,7 @@ export function DealConfirmed({ id }: { id: string }) {
         <button type="button" onClick={() => setViewer(true)} className="w-full flex items-center gap-3 bg-white border border-ink-200 rounded-xl p-3.5 mt-3 hover:border-brand-300 transition text-left">
           <Icon name="file-text" size={18} color="#E11D48" /><span className="flex-1 text-[13.5px] font-semibold text-ink-900">Term Sheet.pdf</span><Icon name="eye" size={16} color="#94A3B8" />
         </button>
-        <div className="flex items-center justify-between mt-3"><span className="text-[13px] text-ink-500">Deal stage</span><span className="text-[14px] font-bold text-ink-900 capitalize">{(a.acquisition?.stage || a.sellRequest.status).replace(/_/g, ' ')}</span></div>
+        <div className="flex items-center justify-between mt-3"><span className="text-[13px] text-ink-500">Expected timeline</span><span className="text-[14px] font-bold text-ink-900">21–30 days</span></div>
         {confirmed
           ? <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-600 mt-3"><Icon name="circle-check" size={16} color="#059669" />Deal confirmed — now add your bank details</div>
           : <Button size="lg" className="w-full mt-4" loading={confirming} onClick={() => void confirm()}>Confirm Deal</Button>}

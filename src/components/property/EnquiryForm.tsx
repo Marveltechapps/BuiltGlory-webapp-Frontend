@@ -16,7 +16,8 @@ import { useToast } from '../../context/ToastContext';
 import { createEnquiry } from '../../services/enquiryService';
 import { updateMe } from '../../services/userService';
 import { errorMessage } from '../../services/api';
-import { NRI_COUNTRIES, NRI_SERVICES, typeLabel } from '../../lib/catalog';
+import { DEFAULT_NRI_SERVICES, NRI_COUNTRIES, NRI_SERVICES, typeLabel } from '../../lib/catalog';
+import { nriPayload, nriPlanLabel, type NriPlan } from '../../lib/nriEnquiry';
 import { isNriMode, setNriMode } from '../../lib/nriMode';
 import { cx, digits, formatINR, localMobile } from '../../lib/format';
 import { mobileOf } from '../../lib/user';
@@ -28,14 +29,10 @@ const CONTACTS: Array<[string, PreferredContact]> = [['Phone', 'phone'], ['Whats
 const INTERESTS: Array<[string, InterestType]> = [['More Details', 'more_details'], ['Price Negotiation', 'price_negotiation'], ['Home Loan', 'more_details']];
 const BUDGETS = ['Within listed price', 'Slightly lower', 'Flexible'];
 const TIMELINES = ['Immediately', 'Within 3 months', 'Just exploring'];
-type NriPlan = 'self' | 'maintain';
 const NRI_PLANS: Array<[NriPlan, string, string, string]> = [
   ['self', 'key-round', 'Buy only', "I'll manage it myself or through family in India."],
   ['maintain', 'wrench', 'Buy + Builtglory Maintenance', 'Hand over the keys after registration. We maintain it and send monthly reports.'],
 ];
-const planLabel = (plan: NriPlan | null) => (plan === 'maintain' ? 'Buy + Builtglory Maintenance' : 'Buy only');
-/** Every service except tenant search starts ticked (design default). */
-const DEFAULT_SERVICES = NRI_SERVICES.map(([, t]) => t).filter((t) => t !== 'Tenant search & rent collection');
 
 function CtaBtn({ options, value, onPick }: { options: string[]; value: string; onPick: (v: string) => void }) {
   return (
@@ -66,11 +63,11 @@ export function EnquiryForm({ propertyId, nri: nriParam }: { propertyId: string;
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
-  // NRI buyers choose how the home will be managed; the choice travels in `enquiryTypes`.
+  // NRI buyers choose how the home will be managed; the choice is stored as the enquiry's `nri` plan.
   const [asNri, setAsNri] = useState(() => !!nriParam || isNriMode());
   const [plan, setPlan] = useState<NriPlan | null>(null);
   const [country, setCountry] = useState(NRI_COUNTRIES[0]![0]);
-  const [svc, setSvc] = useState<Set<string>>(() => new Set(DEFAULT_SERVICES));
+  const [svc, setSvc] = useState<Set<string>>(() => new Set(DEFAULT_NRI_SERVICES));
   const toggleSvc = (t: string) => setSvc((s0) => { const n = new Set(s0); if (n.has(t)) n.delete(t); else n.add(t); return n; });
   const nriReady = !asNri || plan === 'self' || (plan === 'maintain' && svc.size > 0);
 
@@ -88,7 +85,7 @@ export function EnquiryForm({ propertyId, nri: nriParam }: { propertyId: string;
             <div className="w-10 h-10 rounded-full bg-white grid place-items-center shrink-0"><Icon name={plan === 'maintain' ? 'wrench' : 'key-round'} size={18} color="#1259D4" /></div>
             <div className="min-w-0">
               <div className="text-[12px] font-semibold text-ink-500">NRI purchase · your choice</div>
-              <div className="text-[14.5px] font-bold text-ink-900">{planLabel(plan)}</div>
+              <div className="text-[14.5px] font-bold text-ink-900">{nriPlanLabel(plan)}</div>
               <p className="text-[12.5px] text-ink-700 mt-0.5">{plan === 'maintain' ? `${svc.size} services selected. Your relationship manager shares the maintenance quote before handover; nothing is charged now.` : "You'll manage the property yourself. You can still add Builtglory Maintenance any time before handover."}</p>
             </div>
           </div>
@@ -130,10 +127,8 @@ export function EnquiryForm({ propertyId, nri: nriParam }: { propertyId: string;
       }
       const enquiry = await createEnquiry({
         propertyId: p._id,
-        enquiryTypes: [
-          `Interest: ${intent}`, `Budget: ${budget}`, `Planning to buy: ${timeline}`,
-          ...(asNri ? [`NRI plan: ${planLabel(plan)}`, `NRI country: ${country}`, ...(plan === 'maintain' ? [...svc].map((t) => `NRI service: ${t}`) : [])] : []),
-        ],
+        enquiryTypes: [`Interest: ${intent}`, `Budget: ${budget}`, `Planning to buy: ${timeline}`],
+        ...(asNri && plan ? { nri: nriPayload({ plan, country, services: [...svc] }) } : {}),
         preferredContact: CONTACTS.find(([l]) => l === contact)?.[1] ?? 'whatsapp',
         interestType: INTERESTS.find(([l]) => l === intent)?.[1] ?? 'more_details',
         preferredVisitTime: null,

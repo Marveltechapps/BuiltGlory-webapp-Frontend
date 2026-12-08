@@ -1,6 +1,7 @@
+import { Suspense } from 'react';
 import { OrganicView } from '../../components/property/OrganicView';
+import { PageLoading } from '../../components/ui/StateViews';
 
-export default async function OrganicPage({ searchParams }: { searchParams: Promise<{ sub?: string }> }) {
-  const { sub } = await searchParams;
-  return <OrganicView key={sub ?? ''} initialSub={sub} />;
+export default function OrganicPage() {
+  return <Suspense fallback={<PageLoading label="Loading Organic" />}><OrganicView /></Suspense>;
 }

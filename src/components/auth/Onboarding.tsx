@@ -10,7 +10,7 @@ import { FieldRow, FormError, TextInput } from '../ui/FormFields';
 import { OtpBoxes, emptyOtp } from '../ui/OtpBoxes';
 import { CoverImg } from '../ui/Photo';
 import { Loading } from '../ui/StateViews';
-import { LogoMark } from '../ui/LogoMark';
+import { BrandLogo, BrandMark } from '../ui/LogoMark';
 import { LegalModal } from '../legal/LegalModal';
 import { findLegal, parseLegal, type LegalDocName } from '../legal/LegalBody';
 import { useContent } from '../../hooks/useContent';
@@ -25,7 +25,9 @@ import { errorMessage } from '../../services/api';
 import { CITIES, ONBOARDING_SLIDES } from '../../lib/catalog';
 import { reverseGeocode } from '../../services/geoService';
 import { cx, digits, firstName, initials } from '../../lib/format';
-import type { CustomerRole, UserType } from '../../types/user';
+import { isSocialPhoneRequired, isSocialSession } from '../../lib/socialAuth';
+import { SocialSignIn } from './SocialSignIn';
+import type { AuthSession, CustomerRole, SocialLoginResult, SocialPhoneRequired, UserType } from '../../types/user';
 
 type Stage = 'splash' | 'intro' | 'login' | 'otp' | 'terms' | 'setup' | 'password' | 'prefs' | 'success';
 type Geo = { status: 'idle' | 'locating' | 'done' | 'denied' | 'unsupported'; accuracy?: number; latitude?: number; longitude?: number };
@@ -65,7 +67,7 @@ function TermsBox() {
 }
 
 function OnbLogo() {
-  return <div className="flex items-center gap-3 justify-center mb-6"><LogoMark className="rounded-2xl w-11 h-11 shadow-[0_10px_30px_-6px_rgba(26,111,255,.6)]" /><span className="text-[20px] font-extrabold tracking-tight text-ink-900">Builtglory</span></div>;
+  return <div className="flex items-center justify-center mb-6"><BrandLogo className="h-11 w-auto" /></div>;
 }
 
 export function Onboarding({ startStage }: { startStage?: string }) {
@@ -80,6 +82,7 @@ export function Onboarding({ startStage }: { startStage?: string }) {
   const [form, setForm] = useState({ name: user?.name ?? '', phone: '', email: user?.email ?? '', city: user?.city || 'Chennai', role: 'Buyer' });
   const [otp, setOtp] = useState(emptyOtp());
   const [requestId, setRequestId] = useState<string | null>(null);
+  const [social, setSocial] = useState<SocialPhoneRequired | null>(null);
   const [terms, setTerms] = useState([false, false, false]);
   const [citySearch, setCitySearch] = useState('');
   const [geo, setGeo] = useState<Geo>({ status: 'idle' });
@@ -101,11 +104,20 @@ export function Onboarding({ startStage }: { startStage?: string }) {
     setOtp(emptyOtp());
     setStage('otp');
   });
-  const verify = () => run(async () => {
-    const me = await completeSignIn(await verifyCustomerOtp(phone, otp.join(''), requestId));
+  const signedInAs = async (s: AuthSession) => {
+    const me = await completeSignIn(s);
     setForm((o) => ({ ...o, name: me.name ?? o.name, email: me.email ?? o.email, city: me.city || o.city }));
     setStage('terms');
+  };
+  const verify = () => run(async () => {
+    const s = await verifyCustomerOtp(phone, otp.join(''), requestId, social?.socialToken);
+    setSocial(null);
+    await signedInAs(s);
   });
+  const onSocial = (r: SocialLoginResult) => {
+    if (isSocialPhoneRequired(r)) { setSocial(r); setErr(null); return; }
+    if (isSocialSession(r)) void run(() => signedInAs(r));
+  };
   const saveProfile = () => run(async () => {
     const me = await updateMe({ name: form.name.trim(), ...(form.email.trim() ? { email: form.email.trim() } : {}) });
     setUser(me);
@@ -166,7 +178,7 @@ export function Onboarding({ startStage }: { startStage?: string }) {
   if (stage === 'splash') return (
     <div className="min-h-full grid place-items-center" style={{ background: 'linear-gradient(140deg,#0A3270,#1259D4 55%,#1A6FFF)' }}>
       <div className="text-center">
-        <LogoMark className="w-20 h-20 rounded-3xl mx-auto ring-1 ring-white/25" />
+        <div className="w-20 h-20 rounded-3xl bg-white grid place-items-center mx-auto shadow-lg" style={{ animation: 'fadeIn .5s ease-out' }}><BrandMark className="w-[78%] h-[78%] object-contain" /></div>
         <div className="text-white text-[26px] font-extrabold tracking-tight mt-5">Builtglory</div>
         <div className="text-white/70 text-[13.5px] mt-1">Verified real estate</div>
         <div className="mt-8 flex justify-center gap-1.5">{[0, 1, 2].map((i) => <span key={i} className="w-2 h-2 rounded-full bg-white/80" style={{ animation: `bounceDot 1.2s ${i * 0.15}s infinite` }}></span>)}</div>
@@ -203,6 +215,13 @@ export function Onboarding({ startStage }: { startStage?: string }) {
         <OnbLogo />
         <h1 className="text-[22px] font-extrabold tracking-tight text-ink-900 text-center">Welcome</h1>
         <p className="text-[13.5px] text-ink-500 text-center mt-1">Enter your mobile number to continue. We&apos;ll send a one-time code.</p>
+        {social && (
+          <div className="mt-5 p-3 rounded-xl bg-brand-50 border border-brand-100 flex items-start gap-2.5 text-[12.5px] text-ink-700">
+            <Icon name={social.profile.provider === 'apple' ? 'apple' : 'chrome'} size={16} color="#1A6FFF" className="mt-0.5 shrink-0" />
+            <span className="flex-1"><b className="text-ink-900">Signed in with {social.profile.providerLabel}{social.profile.email ? ` as ${social.profile.email}` : ''}.</b> Verify your mobile number to finish.</span>
+            <button type="button" aria-label="Cancel" onClick={() => setSocial(null)} className="text-ink-400 hover:text-ink-700"><Icon name="x" size={14} /></button>
+          </div>
+        )}
         <div className="mt-6">
           <FieldRow label="Mobile number" required>
             <div className="flex items-center gap-2 h-12 px-3.5 bg-white border border-ink-200 rounded-xl focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
@@ -212,12 +231,10 @@ export function Onboarding({ startStage }: { startStage?: string }) {
           </FieldRow>
           <FormError message={err} />
           <Button size="lg" className="w-full mt-4" iconRight="arrow-right" loading={busy} disabled={phone.length !== 10} onClick={() => void sendOtp()}>Continue</Button>
-          <div className="flex items-center gap-3 my-5"><div className="flex-1 h-px bg-ink-200"></div><span className="text-[12px] text-ink-400">or</span><div className="flex-1 h-px bg-ink-200"></div></div>
-          <div className="grid grid-cols-2 gap-3">
-            {([['chrome', 'Google'], ['apple', 'Apple']] as const).map(([ic, n]) => (
-              <Button key={n} variant="outline" onClick={() => toast(`${n} sign-in isn't available yet — continue with your mobile number`, 'info')}><Icon name={ic} size={17} />{n}</Button>
-            ))}
-          </div>
+          {!social && <>
+            <div className="flex items-center gap-3 my-5"><div className="flex-1 h-px bg-ink-200"></div><span className="text-[12px] text-ink-400">or</span><div className="flex-1 h-px bg-ink-200"></div></div>
+            <SocialSignIn onResult={onSocial} />
+          </>}
         </div>
         <p className="text-[11.5px] text-ink-400 text-center mt-6 leading-relaxed">By continuing you agree to our <button type="button" onClick={() => setLegalDoc('Terms of Service')} className="text-brand-600 font-medium hover:underline">Terms</button> & <button type="button" onClick={() => setLegalDoc('Privacy Policy')} className="text-brand-600 font-medium hover:underline">Privacy Policy</button>.</p>
         <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} onSwitch={setLegalDoc} />

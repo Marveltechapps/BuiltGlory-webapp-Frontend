@@ -32,7 +32,6 @@ export function useSimilarProperties(p: Property | null, limit = 3) {
 export function useListingTotal() {
   return useApiQuery((signal) => listProperties({ limit: 1 }, signal).then((r) => r.meta.total ?? 0), []);
 }
-
 export function useFavoriteProperties(enabled: boolean) {
   return useApiQuery((signal) => getFavorites(signal), [], enabled);
 }

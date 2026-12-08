@@ -5,25 +5,28 @@ import { useRouter } from 'next/navigation';
 import { Icon } from '../ui/Icon';
 import { Empty } from '../ui/Card';
 import { CatTile, PropCard } from '../ui/PropCard';
+import { HeroVideo } from '../ui/HeroVideo';
+import { OrganicPitch } from '../property/OrganicPitch';
 import { Loading, ErrorState } from '../ui/StateViews';
 import { useProperties } from '../../hooks/useProperties';
 import { useContent } from '../../hooks/useContent';
 import { useSession } from '../../context/SessionContext';
 import { PROPERTY_TYPES, buyTypeHref, designImg, typeLabel } from '../../lib/catalog';
-import { propertyArea, propertyBhk, propertyCity, propertyLocality, propertyPhotos } from '../../lib/property';
+import { activeOffer, offerPrice, propertyArea, propertyBhk, propertyCity, propertyLocality, propertyPhotos } from '../../lib/property';
 import { cx, formatINR } from '../../lib/format';
+import { reducedMotion } from '../../lib/motion';
 import type { ContentItem } from '../../types/misc';
 import type { Property } from '../../types/property';
 
 const WRAP = 'mx-auto w-full max-w-[1280px] px-6 lg:px-10';
+const HERO_COPY = 'relative h-full mx-auto w-full max-w-[1280px] px-6 sm:px-16 lg:px-24 flex flex-col justify-center pt-20 pb-16';
 const HERO_CHIPS = ['Adyar', 'Velachery', 'OMR', 'ECR', 'Anna Nagar'];
-const HERO_SLIDES = ['Buy & Sell', 'Organic'];
+const HERO_SLIDES = ['Organic', 'Buy & Sell'];
 const ORGANIC_CHIPS: Array<[string, string]> = [['wind', 'Clean air'], ['droplet', 'Pure water'], ['sun', 'Natural light'], ['flower-2', 'Calm spaces']];
 /** Slide colours from the design, cycled when a CMS banner does not set `metadata.color`. */
 const OFFER_SOLIDS = ['#0B3B8C', '#312E81', '#115E59', '#9A3412', '#1E293B', '#3F6212'];
 const browseAll = '/browse?all=1';
 
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 function RoundBtn({ label, icon, onClick, size = 18 }: { label: string; icon: string; onClick: () => void; size?: number }) {
@@ -151,6 +154,8 @@ function LaunchCard({ p, now }: { p: Property; now: number }) {
   const { favorites, toggleFavorite } = useSession();
   const saved = favorites.has(p._id);
   const photo = propertyPhotos(p)[0];
+  const offer = activeOffer(p);
+  const dealPrice = offerPrice(p);
   const bhk = propertyBhk(p);
   const area = propertyArea(p);
   const days = p.launchDate ? Math.max(0, Math.ceil((Date.parse(p.launchDate) - now) / 86400000)) : null;
@@ -168,7 +173,7 @@ function LaunchCard({ p, now }: { p: Property; now: number }) {
           <h3 className="text-[21px] font-extrabold leading-tight mt-1">{p.title}</h3>
           {(bhk > 0 || area > 0) && <div className="text-[13px] text-white/85 mt-1">{bhk > 0 ? `${bhk} BHK · ` : ''}{area > 0 ? `${area.toLocaleString('en-IN')} sqft` : ''}</div>}
           <div className="flex items-end justify-between gap-3 mt-4">
-            <div><div className="text-[11.5px] text-white/80">Starting at</div><div className="text-[24px] font-extrabold leading-tight">{formatINR(p.price)}</div></div>
+            <div><div className="text-[11.5px] text-white/80">{offer ? offer.label : 'Starting at'}</div><div className="flex items-baseline gap-2"><span className="text-[24px] font-extrabold leading-tight">{formatINR(dealPrice ?? p.price)}</span>{dealPrice && <s className="text-[13px] text-white/75">{formatINR(p.price)}</s>}</div></div>
             {/* No launch-alert endpoint exists; saving keeps the launch in Saved Properties (POST /properties/:id/save). */}
             <button type="button" onClick={() => toggleFavorite(p._id)} aria-pressed={saved} className={cx('pointer-events-auto relative z-10 h-10 px-4 rounded-lg text-[13.5px] font-bold flex items-center gap-1.5 transition', saved ? 'bg-emerald-600 text-white' : 'bg-white text-ink-900 hover:bg-ink-100')}>
               <Icon name={saved ? 'check' : 'heart'} size={15} color={saved ? '#fff' : '#0F172A'} />{saved ? 'Saved' : 'Save launch'}
@@ -203,7 +208,7 @@ const SERVICE_CARDS: Array<[img: string, title: string, desc: string, cta: strin
   ['nri', 'NRI Services', 'Buying from abroad? Browse every home, then choose: manage it yourself, or hand it over to Builtglory for maintenance.', 'Browse as NRI', '/browse?nri=1'],
 ];
 
-/** Home: video hero + search, offers, categories, featured, upcoming launches, all homes, Buy/Sell/NRI cards. */
+/** Home: organic / buy-and-sell video hero with search, offers, categories, featured, upcoming launches, all homes, Buy/Sell/NRI cards. */
 export function Dashboard() {
   const router = useRouter();
   const [q, setQ] = useState('');
@@ -233,51 +238,51 @@ export function Dashboard() {
 
   return (
     <div>
-      {/* hero: two slides, same size — Buy & Sell (video) and the Organic promotion */}
-      <div className="relative overflow-hidden" style={{ height: 500 }} aria-roledescription="carousel" aria-label="Featured"
+      {/* hero: two slides, same size — Organic promotion first, then Buy & Sell with search */}
+      <div className="relative overflow-hidden h-[760px] sm:h-[660px] lg:h-[620px]" aria-roledescription="carousel" aria-label="Featured"
         onMouseEnter={() => setHeroHold(true)} onMouseLeave={() => setHeroHold(false)} onFocus={() => setHeroHold(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeroHold(false); }}>
-        {/* slide 1: buy & sell */}
-        <div className={cx('absolute inset-0 transition-opacity duration-700', heroSlide === 0 ? 'opacity-100 z-[2]' : 'opacity-0 z-[1] pointer-events-none')} aria-hidden={heroSlide !== 0} aria-roledescription="slide" aria-label="1 of 2: Buy and sell">
-          <video ref={(el) => { if (el && reducedMotion()) el.pause(); }} src="/img/hero-v2.mp4" poster="/img/hero-poster.jpg" autoPlay muted loop playsInline aria-hidden="true" className="absolute inset-0 w-full h-full object-cover"></video>
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg,rgba(0,0,0,.2),rgba(0,0,0,.45))' }}></div>
-          <div className="absolute top-6 left-0 right-0 z-10 flex justify-center pointer-events-none">
-            <span className="px-5 py-2 rounded-full bg-black/40 backdrop-blur text-white text-[16px] lg:text-[18px] font-extrabold tracking-tight" style={{ textShadow: '0 1px 6px rgba(0,0,0,.4)' }}>Buy &amp; Sell Property</span>
-          </div>
-          <div className={cx('relative h-full flex flex-col justify-center', WRAP)}>
-            <h1 className="text-white text-[44px] lg:text-[58px] leading-[1.04] font-extrabold tracking-tight max-w-[660px]" style={{ textShadow: '0 2px 14px rgba(0,0,0,.35)' }}>Buy smart.<br />Sell fast.</h1>
-            <p className="text-white text-[17px] lg:text-[19px] font-medium mt-3 max-w-[560px]" style={{ textShadow: '0 1px 8px rgba(0,0,0,.45)' }}>Verified homes to buy. Direct offers when you sell. Zero brokerage, every time.</p>
-            <form onSubmit={search} className="mt-7 w-full max-w-[620px] h-[60px] bg-white rounded-lg shadow-[0_8px_28px_rgba(0,0,0,.28)] flex items-center pl-5 pr-2">
-              <label htmlFor="hero-q" className="sr-only">Search homes</label>
-              <input id="hero-q" value={q} onChange={(e) => setQ(e.target.value)} tabIndex={heroSlide === 0 ? 0 : -1} placeholder="Enter a locality or project" className="flex-1 min-w-0 bg-transparent outline-none text-[16px] text-ink-900 placeholder:text-ink-500" />
-              <button type="submit" aria-label="Search" tabIndex={heroSlide === 0 ? 0 : -1} className="w-11 h-11 grid place-items-center rounded-lg hover:bg-ink-100 transition"><Icon name="search" size={22} color="#0F172A" /></button>
-            </form>
-            <div className="flex flex-wrap gap-2 mt-4">
-              {HERO_CHIPS.map((l) => (
-                <button key={l} type="button" tabIndex={heroSlide === 0 ? 0 : -1} onClick={() => router.push(`/browse?search=${encodeURIComponent(l)}`)} className="h-8 px-3.5 rounded-full bg-black/45 backdrop-blur text-white text-[12.5px] font-semibold hover:bg-black/60 transition">{l}</button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* slide 2: organic promotion */}
-        <div className={cx('absolute inset-0 transition-opacity duration-700', heroSlide === 1 ? 'opacity-100 z-[2]' : 'opacity-0 z-[1] pointer-events-none')} aria-hidden={heroSlide !== 1} aria-roledescription="slide" aria-label="2 of 2: Organic homes">
-          {/* eslint-disable-next-line @next/next/no-img-element -- decorative design art */}
-          <img src={designImg('organic-hero')} alt="" className={cx('absolute inset-0 w-full h-full object-cover', heroSlide === 1 && 'kenburns')} />
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, rgba(20,83,45,.92) 0%, rgba(20,83,45,.72) 36%, rgba(20,83,45,.18) 68%, rgba(20,83,45,0) 100%)' }}></div>
+        {/* slide 1: organic promotion */}
+        <div className={cx('absolute inset-0 transition-opacity duration-700', heroSlide === 0 ? 'opacity-100 z-[2]' : 'opacity-0 z-[1] pointer-events-none')} aria-hidden={heroSlide !== 0} aria-roledescription="slide" aria-label="1 of 2: Organic homes">
+          <HeroVideo name="organic-hero-v3" poster="organic-hero-v3" />
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, rgba(20,83,45,.92) 0%, rgba(20,83,45,.8) 42%, rgba(20,83,45,.3) 72%, rgba(20,83,45,.05) 100%)' }}></div>
+          <div className="absolute inset-x-0 bottom-0 h-28" style={{ background: 'linear-gradient(180deg, rgba(20,83,45,0), rgba(20,83,45,.45))' }}></div>
           <div className="absolute top-6 left-0 right-0 z-10 flex justify-center pointer-events-none">
             <span className="px-5 py-2 rounded-full bg-black/30 backdrop-blur text-white text-[16px] lg:text-[18px] font-extrabold tracking-tight inline-flex items-center gap-2" style={{ textShadow: '0 1px 6px rgba(0,0,0,.4)' }}><Icon name="sprout" size={18} color="#BBF7D0" />Builtglory Organic</span>
           </div>
-          <div className={cx('relative h-full flex flex-col justify-center', WRAP)}>
-            <h2 className="text-white text-[44px] lg:text-[58px] leading-[1.04] font-extrabold tracking-tight max-w-[680px]" style={{ textShadow: '0 2px 14px rgba(0,0,0,.3)' }}>Organic Home.<br />Physical and Mind Wellness.</h2>
-            <p className="text-white text-[17px] lg:text-[19px] font-medium mt-3 max-w-[560px]" style={{ textShadow: '0 1px 8px rgba(0,0,0,.35)' }}>Earth-built homes with clean air, pure water and calm, green spaces, monitored for your family&apos;s health.</p>
-            <div className="flex flex-wrap gap-2 mt-5">
+          <div className={HERO_COPY}>
+            <OrganicPitch textClass="font-medium" />
+            <div className="flex flex-wrap gap-2.5 mt-7">
               {ORGANIC_CHIPS.map(([ic, t]) => (
                 <span key={t} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white/15 backdrop-blur text-white text-[13px] font-semibold"><Icon name={ic} size={14} color="#BBF7D0" />{t}</span>
               ))}
             </div>
-            <div className="flex flex-wrap gap-3 mt-7">
-              <button type="button" onClick={() => router.push('/organic')} tabIndex={heroSlide === 1 ? 0 : -1} className="h-12 px-6 rounded-lg bg-white text-[15px] font-bold flex items-center gap-2 hover:bg-emerald-50 transition" style={{ color: '#14532D' }}>Explore organic homes<Icon name="arrow-right" size={17} color="#14532D" /></button>
-              <button type="button" onClick={() => router.push('/support/call')} tabIndex={heroSlide === 1 ? 0 : -1} className="h-12 px-6 rounded-lg border-2 border-white/85 text-white text-[15px] font-bold hover:bg-white/10 transition">Talk to an expert</button>
+            <div className="flex flex-wrap gap-3 mt-8">
+              <button type="button" onClick={() => router.push('/organic')} tabIndex={heroSlide === 0 ? 0 : -1} className="h-12 px-6 rounded-lg bg-white text-[15px] font-bold flex items-center gap-2 hover:bg-emerald-50 transition" style={{ color: '#14532D' }}>Explore organic homes<Icon name="arrow-right" size={17} color="#14532D" /></button>
+              <button type="button" onClick={() => router.push('/support/call')} tabIndex={heroSlide === 0 ? 0 : -1} className="h-12 px-6 rounded-lg border-2 border-white/85 text-white text-[15px] font-bold hover:bg-white/10 transition">Contact an expert</button>
+            </div>
+          </div>
+        </div>
+
+        {/* slide 2: buy & sell */}
+        <div className={cx('absolute inset-0 transition-opacity duration-700', heroSlide === 1 ? 'opacity-100 z-[2]' : 'opacity-0 z-[1] pointer-events-none')} aria-hidden={heroSlide !== 1} aria-roledescription="slide" aria-label="2 of 2: Buy and sell">
+          <HeroVideo name="hero-v2" poster="hero-poster" />
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg,rgba(0,0,0,.2),rgba(0,0,0,.45))' }}></div>
+          <div className="absolute inset-x-0 bottom-0 h-28" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.35))' }}></div>
+          <div className="absolute top-6 left-0 right-0 z-10 flex justify-center pointer-events-none">
+            <span className="px-5 py-2 rounded-full bg-black/40 backdrop-blur text-white text-[16px] lg:text-[18px] font-extrabold tracking-tight" style={{ textShadow: '0 1px 6px rgba(0,0,0,.4)' }}>Buy &amp; Sell Property</span>
+          </div>
+          <div className={HERO_COPY}>
+            <h2 className="text-white text-[44px] lg:text-[58px] leading-[1.1] font-extrabold tracking-tight max-w-[760px]" style={{ textShadow: '0 2px 14px rgba(0,0,0,.35)' }}>Buy smart.<br />Sell fast.</h2>
+            <p className="text-white text-[17px] lg:text-[19px] leading-[1.8] font-medium mt-6 max-w-[600px]" style={{ textShadow: '0 1px 8px rgba(0,0,0,.45)' }}>Verified homes to buy. Direct offers when you sell. Zero brokerage, every time.</p>
+            <form onSubmit={search} className="mt-8 w-full max-w-[620px] h-[60px] bg-white rounded-lg shadow-[0_8px_28px_rgba(0,0,0,.28)] flex items-center pl-5 pr-2">
+              <label htmlFor="hero-q" className="sr-only">Search homes</label>
+              <input id="hero-q" value={q} onChange={(e) => setQ(e.target.value)} tabIndex={heroSlide === 1 ? 0 : -1} placeholder="Enter a locality or project" className="flex-1 min-w-0 bg-transparent outline-none text-[16px] text-ink-900 placeholder:text-ink-500" />
+              <button type="submit" aria-label="Search" tabIndex={heroSlide === 1 ? 0 : -1} className="w-11 h-11 grid place-items-center rounded-lg hover:bg-ink-100 transition"><Icon name="search" size={22} color="#0F172A" /></button>
+            </form>
+            <div className="flex flex-wrap gap-2.5 mt-6">
+              {HERO_CHIPS.map((l) => (
+                <button key={l} type="button" tabIndex={heroSlide === 1 ? 0 : -1} onClick={() => router.push(`/browse?search=${encodeURIComponent(l)}`)} className="h-8 px-3.5 rounded-full bg-black/45 backdrop-blur text-white text-[12.5px] font-semibold hover:bg-black/60 transition">{l}</button>
+              ))}
             </div>
           </div>
         </div>

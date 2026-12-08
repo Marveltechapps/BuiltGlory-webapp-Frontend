@@ -381,6 +381,7 @@ No body. POST returns the Property; DELETE returns `204`. The heart toggles opti
 ```json
 {
   "propertyId": "665f…",
+  "enquiryTypes": ["≤10 tags, ≤80 characters each"],
   "preferredContact": "phone | whatsapp | email",
   "interestType": "schedule_visit | price_negotiation | more_details",
   "preferredVisitTime": "tomorrow_morning | this_weekend_afternoon | custom | null",
@@ -388,7 +389,7 @@ No body. POST returns the Property; DELETE returns `204`. The heart toggles opti
 }
 ```
 
-`preferredVisitTime` is sent only when `interestType` is `schedule_visit`. Response: the created enquiry (`_id` is used for the "Schedule Visit" link).
+`preferredVisitTime` is sent only when `interestType` is `schedule_visit`. Response: the created enquiry (`_id` is used for the "Schedule Visit" link). `enquiryTypes` carries the form picks and the NRI purchase choices; the tag format is in `LOGIC_AND_FUNCTIONALITY.md`. More than 10 tags returns 400.
 
 #### 15. `GET /me/buy-enquiries?limit=100&sort=newest[&propertyId=…]`
 

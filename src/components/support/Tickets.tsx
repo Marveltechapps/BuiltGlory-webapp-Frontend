@@ -13,7 +13,7 @@ import { useApiQuery } from '../../hooks/useApiQuery';
 import { useBack } from '../../hooks/useNavigation';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
-import { closeTicket, createTicket, getLiveChat, getTicket, markTicketRead, reopenTicket, replyToTicket, startLiveChat } from '../../services/supportService';
+import { closeTicket, createTicket, getLiveChat, getTicket, markTicketRead, reopenTicket, replyToTicket, resolveTicket, startLiveChat } from '../../services/supportService';
 import { uploadDocument } from '../../services/documentService';
 import { fileError } from '../../lib/files';
 import { errorMessage } from '../../services/api';
@@ -25,9 +25,14 @@ import type { SupportTicket } from '../../types/misc';
 
 const POLL_MS = 10000;
 const threadOf = (t: SupportTicket) => [
-  { key: 'first', me: true, text: t.message, at: t.createdAt },
-  ...(t.responses ?? []).map((r, i) => ({ key: r._id ?? `r${i}`, me: r.responderType === 'customer', text: r.message, at: r.createdAt })),
+  { key: 'first', me: true, system: false, text: t.message, at: t.createdAt },
+  ...(t.responses ?? []).map((r, i) => ({ key: r._id ?? `r${i}`, me: r.responderType === 'customer', system: r.responderType === 'system', text: r.message, at: r.createdAt })),
 ];
+
+/** Status notes the API adds to the thread ("Marked as resolved", "Chat closed"). */
+function SystemNote({ text, at }: { text: string; at: string }) {
+  return <div className="flex justify-center"><div className="text-[12px] text-ink-500 bg-ink-50 rounded-full px-3 py-1">{text} · {dateTime(at)}</div></div>;
+}
 
 /** Polls while the screen is open so agent replies appear without a reload. */
 function usePolling(fn: () => void, active: boolean) {
@@ -92,7 +97,7 @@ export function LiveChat() {
             {(thread[0] || pending.length > 0) && <div className="flex justify-center mb-4"><span className="bg-white border border-ink-200 text-[12px] font-semibold text-ink-500 px-3 py-1 rounded-full">{dayLabel(thread[0]?.at ?? new Date())}</span></div>}
             {!t && pending.length === 0 && <div className="text-center text-[13px] text-ink-400 py-10">Ask us anything about enquiries, visits, listings or payments.</div>}
             <div className="space-y-2.5">
-              {[...thread.map((m) => ({ ...m, sending: false })), ...pending.map((text, i) => ({ key: `p${i}`, me: true, text, at: '', sending: true }))].map((m) => (
+              {[...thread.map((m) => ({ ...m, sending: false })), ...pending.map((text, i) => ({ key: `p${i}`, me: true, system: false, text, at: '', sending: true }))].map((m) => m.system ? <SystemNote key={m.key} text={m.text} at={m.at} /> : (
                 <div key={m.key} className={cx('flex', m.me ? 'justify-end' : 'justify-start')}>
                   <div className={cx('max-w-[75%] rounded-2xl px-4 py-2.5', m.me ? 'bg-brand-600 text-white rounded-br-md' : 'bg-white border border-ink-200 text-ink-900 rounded-bl-md', m.sending && 'opacity-70')}>
                     <div className="text-[14px] font-semibold leading-snug whitespace-pre-line">{m.text}</div>
@@ -214,7 +219,7 @@ export function TicketDetail({ id }: { id: string }) {
         <div className="flex items-start justify-between gap-3"><div><div className="text-[16px] font-bold text-ink-900">{t.subject}</div><div className="text-[12.5px] text-ink-400 mt-0.5">{t.referenceId} · {TICKET_CATEGORY_LABEL[t.category]}</div></div><Tag tone={tag.tone}>{tag.label}</Tag></div>
       </Card>
       <div className="space-y-3 mt-4">
-        {threadOf(t).map((m) => (
+        {threadOf(t).map((m) => m.system ? <SystemNote key={m.key} text={m.text} at={m.at} /> : (
           <div key={m.key} className={cx('flex', m.me ? 'justify-end' : 'justify-start')}>
             <div className={cx('max-w-[80%] rounded-2xl px-4 py-3', m.me ? 'bg-brand-600 text-white rounded-br-md' : 'bg-white border border-ink-200 text-ink-900 rounded-bl-md')}>
               {!m.me && <div className="text-[11.5px] font-bold text-brand-600 mb-0.5">Builtglory Support</div>}
@@ -231,7 +236,7 @@ export function TicketDetail({ id }: { id: string }) {
             <input aria-label="Reply" value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} maxLength={5000} placeholder="Add a reply…" className="flex-1 h-12 px-4 bg-white border border-ink-200 rounded-full outline-none text-[14px] focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
             <button type="button" aria-label="Send reply" disabled={busy} onClick={send} className={cx('w-12 h-12 rounded-full grid place-items-center shrink-0 transition', msg.trim() ? 'bg-brand-600 hover:bg-brand-700' : 'bg-ink-200')}><Icon name="send" size={18} color="#fff" /></button>
           </div>
-          <button type="button" disabled={busy} onClick={() => void act(() => closeTicket(t._id), 'Ticket marked resolved')} className="w-full h-11 rounded-xl text-[14px] font-bold text-emerald-600 mt-3 hover:bg-emerald-50 transition">Mark as resolved</button>
+          <button type="button" disabled={busy} onClick={() => void act(() => resolveTicket(t._id), 'Ticket marked resolved')} className="w-full h-11 rounded-xl text-[14px] font-bold text-emerald-600 mt-3 hover:bg-emerald-50 transition">Mark as resolved</button>
         </>
       ) : (
         <button type="button" disabled={busy} onClick={() => void act(() => reopenTicket(t._id), 'Ticket reopened')} className="w-full h-11 rounded-xl border border-ink-200 text-[14px] font-bold text-ink-700 mt-5 hover:bg-ink-50 transition">Reopen ticket</button>

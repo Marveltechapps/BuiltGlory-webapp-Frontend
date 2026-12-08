@@ -6,7 +6,7 @@ import { Icon } from '../ui/Icon';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { PageWrap } from '../ui/PageWrap';
-import { gradFor } from '../ui/Photo';
+import { ThumbFill, gradFor } from '../ui/Photo';
 import { UpiQR } from '../ui/UpiQR';
 import { FormError } from '../ui/FormFields';
 import { LinesSkeleton, PageError, PageLoading } from '../ui/StateViews';
@@ -16,18 +16,21 @@ import { useBack } from '../../hooks/useNavigation';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { useAppConfig } from '../../context/AppConfigContext';
-import { cancelEnquiry } from '../../services/enquiryService';
+import { cancelEnquiry, updateEnquiryNri } from '../../services/enquiryService';
 import { createVisit, getVisitAvailability } from '../../services/visitService';
 import { uploadDocument } from '../../services/documentService';
 import { submitKyc } from '../../services/userService';
 import { createTokenPayment, listMyPayments } from '../../services/paymentService';
-import { requestPropertyCallback } from '../../services/supportService';
+import { requestNriMaintenance, requestPropertyCallback } from '../../services/supportService';
 import { errorMessage } from '../../services/api';
-import { CANCEL_REASONS } from '../../lib/catalog';
+import { CANCEL_REASONS, DEFAULT_NRI_SERVICES } from '../../lib/catalog';
+import { nriOf, nriPlanLabel, type NriPurchase } from '../../lib/nriEnquiry';
 import { fileError } from '../../lib/files';
 import { cx, formatINR, isoDay, longDate } from '../../lib/format';
+import { displayName, mobileOf } from '../../lib/user';
 import { ENQ_STEPS, enquiryGroup, enquiryProgressPercent, enquiryStepIndex, enquiryStepNotes, enquiryStepVisual, registrationOf } from '../../lib/pipelines';
 import { useRecordRefresh, useStatusPoll } from '../../lib/realtime';
+import type { BuyEnquiry } from '../../types/enquiry';
 import type { CallbackSlot } from '../../types/misc';
 
 const CALLBACK_TIMES: Array<[string, CallbackSlot | undefined]> = [['Within 1 hour', undefined], ['This evening (5 – 8 PM)', 'evening'], ['Tomorrow morning', 'morning']];
@@ -51,6 +54,43 @@ function Opt({ on, onClick, children, sub }: { on: boolean; onClick: () => void;
 
 function Rows({ rows, bold = true }: { rows: Array<[string, string]>; bold?: boolean }) {
   return <>{rows.map(([k, v]) => <div key={k} className="flex justify-between gap-4"><span className="text-ink-500">{k}</span><span className={cx(bold ? 'font-bold' : 'font-semibold', 'text-ink-900 text-right')}>{v}</span></div>)}</>;
+}
+
+/**
+ * The NRI buyer's plan. "Add maintenance" switches the stored plan (PATCH …/nri) and asks the relationship manager
+ * to call with a quote (POST /callbacks); the quote request is best-effort once the plan is saved.
+ */
+function NriPurchaseCard({ nri, enquiry, canAdd, onChanged }: { nri: NriPurchase; enquiry: BuyEnquiry; canAdd: boolean; onChanged: () => void }) {
+  const { user } = useSession();
+  const { toast, toastError } = useToast();
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const maintain = nri.plan === 'maintain';
+  const add = async () => {
+    setState('sending');
+    try {
+      await updateEnquiryNri(enquiry._id, { plan: 'maintain', services: DEFAULT_NRI_SERVICES });
+      await requestNriMaintenance({ propertyId: enquiry.propertyId, propertyTitle: enquiry.propertySnapshot?.title, services: DEFAULT_NRI_SERVICES, name: displayName(user), country: nri.country, mobile: mobileOf(user), email: user?.email || undefined }).catch(() => undefined);
+      setState('sent');
+      toast('Maintenance added');
+      onChanged();
+    } catch (err) {
+      setState('idle');
+      toastError(errorMessage(err, 'Could not add maintenance to this enquiry.'));
+    }
+  };
+  return (
+    <Card className="p-5 mt-6 flex flex-wrap items-start gap-4">
+      <div className="w-11 h-11 rounded-full bg-brand-50 grid place-items-center shrink-0"><Icon name={maintain ? 'wrench' : 'key-round'} size={20} color="#1259D4" /></div>
+      <div className="flex-1 min-w-[220px]">
+        <div className="text-[12px] font-semibold text-ink-500">NRI purchase{nri.country && ` · living in ${nri.country}`}</div>
+        <div className="text-[16px] font-bold text-ink-900">{nriPlanLabel(nri.plan)}</div>
+        <p className="text-[13px] text-ink-700 mt-0.5">{maintain ? `After registration the keys are handed to Builtglory. ${nri.services.length ? `${nri.services.length} ${nri.services.length === 1 ? 'service' : 'services'} selected · ` : ''}Charges quoted by your relationship manager before handover.`
+          : state === 'sent' ? 'Maintenance requested. Your relationship manager will call you with a quote.' : 'You will manage the property yourself after registration.'}</p>
+        {nri.services.length > 0 && <div className="flex flex-wrap gap-1.5 mt-2">{nri.services.map((t) => <span key={t} className="text-[11.5px] font-semibold text-ink-700 bg-ink-100 rounded-full px-2 py-0.5">{t}</span>)}</div>}
+      </div>
+      {!maintain && canAdd && state !== 'sent' && <Button variant="outline" size="sm" icon="wrench" disabled={state === 'sending'} onClick={() => void add()}>{state === 'sending' ? 'Sending…' : 'Add maintenance'}</Button>}
+    </Card>
+  );
 }
 
 export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
@@ -97,6 +137,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
   }, [dealId]);
 
   const propertyId = e?.propertyId ?? '';
+  const photo = e?.propertySnapshot?.coverPhoto;
   const [slotsFrom] = useState(() => { const t = new Date(); t.setDate(t.getDate() + 1); return isoDay(t.getFullYear(), t.getMonth(), t.getDate()); });
   const availability = useApiQuery((signal) => getVisitAvailability(propertyId, 'physical', slotsFrom, 14, signal), [propertyId, slotsFrom], actOpen && curIdx === 2 && !!propertyId);
   const slots = { loading: availability.loading, days: (availability.data?.days ?? []).filter((d) => d.slots.some((s) => s.available)).slice(0, 5) };
@@ -112,6 +153,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
   const visualOf = (i: number) => enquiryStepVisual(i, curIdx, { cancelled, completed: group === 'completed', kycRejected, lost });
   const cs = ENQ_STEPS[curIdx]!;
   const notes = enquiryStepNotes(e);
+  const nri = nriOf(e);
   const canCancel = group === 'active' && !e.deal;
   const title = e.propertySnapshot?.title ?? 'Property';
   const price = e.deal?.financials?.agreedPrice ?? e.deal?.financials?.offeredPrice ?? e.propertySnapshot?.price ?? null;
@@ -334,7 +376,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
 
       <Card className="p-0 overflow-hidden">
         <div className="grid md:grid-cols-[280px_1fr]">
-          <div className={cx('relative h-44 md:h-auto overflow-hidden group bg-gradient-to-br', gradFor(e.propertyId))}></div>
+          <div className={cx('relative h-44 md:h-auto overflow-hidden group bg-gradient-to-br', gradFor(e.propertyId))}><ThumbFill src={photo} /></div>
           <div className="p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div><h3 className="text-[20px] font-extrabold text-ink-900">{title}</h3><div className="text-[13.5px] text-ink-500 mt-0.5 flex items-center gap-1.5"><Icon name="map-pin" size={14} />{e.propertySnapshot?.location || '—'}</div></div>
@@ -350,6 +392,8 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
           </div>
         </div>
       </Card>
+
+      {nri && <NriPurchaseCard nri={nri} enquiry={e} canAdd={group === 'active'} onChanged={reload} />}
 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-6 mt-6 items-start">
         <Card className="p-6">
@@ -441,7 +485,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
             <div className="w-10 h-1.5 rounded-full bg-ink-200 mx-auto mb-5 sm:hidden"></div>
             <h2 className="text-[18px] font-extrabold tracking-tight text-ink-900">Cancel this enquiry?</h2>
             <div className="flex items-center gap-3 rounded-xl bg-ink-50 p-3 mt-4">
-              <div className={cx('w-10 h-10 rounded-lg bg-gradient-to-br shrink-0 relative overflow-hidden group', gradFor(e.propertyId))}></div>
+              <div className={cx('w-10 h-10 rounded-lg bg-gradient-to-br shrink-0 relative overflow-hidden group', gradFor(e.propertyId))}><ThumbFill src={photo} /></div>
               <span className="text-[14px] font-bold text-ink-900">{title}</span>
             </div>
             <label className="block text-[13px] font-bold text-ink-800 mt-4 mb-1.5" htmlFor="cancel-reason">Reason for cancelling</label>

@@ -40,10 +40,11 @@ export function VrTour({ id }: { id: string }) {
   const rooms = ['Living', 'Kitchen', 'Master Bed', 'Bed 2', 'Bathroom', 'Balcony'];
   return (
     <PageWrap className="!max-w-[1120px] web-split">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between mb-1">
         <button type="button" onClick={back} className="flex items-center gap-2 text-[15px] font-bold text-ink-900"><Icon name="arrow-left" size={18} />360° Virtual Tour</button>
         <button type="button" aria-label="Full screen" onClick={() => enterFullscreen(box.current)} className="w-9 h-9 rounded-full border border-ink-200 grid place-items-center hover:bg-ink-50"><Icon name="maximize" size={16} color="#334155" /></button>
       </div>
+      <p className="text-[13px] text-ink-500 mb-4 ml-7">{p.title}</p>
       <div ref={box} className="rounded-3xl overflow-hidden relative" style={{ aspectRatio: '1/1', background: 'radial-gradient(circle at 40% 35%, #6366F1, #4338CA 55%, #312E81)' }}>
         {playing && url ? (
           <iframe src={url} title={`${p.title} virtual tour`} className="absolute inset-0 w-full h-full border-0" allow="fullscreen; xr-spatial-tracking; gyroscope; accelerometer" allowFullScreen />
@@ -84,7 +85,8 @@ export function AerialView({ id }: { id: string }) {
   const toggle = () => { const v = video.current; if (!v) return; if (v.paused) void v.play(); else v.pause(); };
   return (
     <PageWrap className="!max-w-[1120px] web-split">
-      <button type="button" onClick={back} className="flex items-center gap-2 text-[15px] font-bold text-ink-900 mb-4"><Icon name="arrow-left" size={18} />Aerial Drone View</button>
+      <button type="button" onClick={back} className="flex items-center gap-2 text-[15px] font-bold text-ink-900 mb-1"><Icon name="arrow-left" size={18} />Aerial Drone View</button>
+      <p className="text-[13px] text-ink-500 mb-4 ml-7">{p.title}</p>
       <div className="rounded-3xl overflow-hidden relative" style={{ aspectRatio: '16/9', background: 'linear-gradient(#8FD3F4 0%, #A9E0FB 55%, #7EC850 55%, #4CA64C 100%)' }}>
         {videoUrl ? (
           <video ref={video} src={videoUrl} className="absolute inset-0 w-full h-full object-cover transition-transform duration-300" style={{ transform: zoom ? 'scale(1.5)' : undefined }} playsInline
@@ -166,7 +168,8 @@ export function LocationView({ id }: { id: string }) {
   ];
   return (
     <PageWrap className="!max-w-[1120px] web-split">
-      <button type="button" onClick={back} className="flex items-center gap-2 text-[15px] font-bold text-ink-900 mb-5"><Icon name="arrow-left" size={18} />Advantages & Location</button>
+      <button type="button" onClick={back} className="flex items-center gap-2 text-[15px] font-bold text-ink-900 mb-1"><Icon name="arrow-left" size={18} />Advantages & Location</button>
+      <p className="text-[13px] text-ink-500 mb-5 ml-7">{p.title}</p>
       <div className="space-y-3">
         {rows.length ? rows.map(([ic, tone, t, s], i) => (
           <Card key={`${t}-${i}`} className="p-4 flex items-center gap-3.5">

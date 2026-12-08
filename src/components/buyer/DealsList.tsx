@@ -7,7 +7,7 @@ import { Pill, Tag } from '../ui/Tag';
 import { Button } from '../ui/Button';
 import { Card, Empty } from '../ui/Card';
 import { PageWrap, SectionHead } from '../ui/PageWrap';
-import { gradFor } from '../ui/Photo';
+import { ThumbFill, gradFor } from '../ui/Photo';
 import { ErrorState, InlineNote, Loading } from '../ui/StateViews';
 import { usePagedQuery } from '../../hooks/useApiQuery';
 import { useRecordRefresh } from '../../lib/realtime';
@@ -15,7 +15,7 @@ import { listMyDeals } from '../../services/enquiryService';
 import { cx, formatINR } from '../../lib/format';
 import type { CustomerDeal } from '../../types/enquiry';
 
-interface DealRow { key: string; title: string; price: number | null; badge: string; progress: number; group: 'active' | 'completed'; href: string; side: CustomerDeal['side']; dealId: string }
+interface DealRow { key: string; title: string; price: number | null; coverPhoto: string | null; badge: string; progress: number; group: 'active' | 'completed'; href: string; side: CustomerDeal['side']; dealId: string }
 
 const dealHref = (deal: CustomerDeal) => {
   if (deal.side === 'buyer') return deal.enquiryId ? `/enquiries/${deal.enquiryId}` : '/enquiries';
@@ -32,6 +32,7 @@ const toRow = (deal: CustomerDeal): DealRow => {
     key: `${deal.side}-${deal.id}`,
     title: deal.title || 'Property',
     price: deal.price,
+    coverPhoto: deal.coverPhoto ?? null,
     badge: deal.stageLabel || deal.stage,
     progress: deal.progressPercent,
     group: completed ? 'completed' : 'active',
@@ -71,7 +72,7 @@ export function DealsList() {
               <Card key={d.key} className="p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={cx('w-11 h-11 rounded-xl bg-gradient-to-br shrink-0 relative overflow-hidden group', gradFor(d.key))}></div>
+                    <div className={cx('w-11 h-11 rounded-xl bg-gradient-to-br shrink-0 relative overflow-hidden group', gradFor(d.key))}><ThumbFill src={d.coverPhoto} /></div>
                     <div className="min-w-0"><h3 className="text-[16px] font-bold text-ink-900 truncate">{d.title}</h3><div className="text-[14px] font-extrabold text-brand-600">{d.price ? formatINR(d.price) : '—'}</div></div>
                   </div>
                   <Tag tone={d.group === 'completed' ? 'green' : 'brand'}>{d.badge}</Tag>
@@ -81,7 +82,12 @@ export function DealsList() {
                 <button type="button" onClick={() => router.push(d.href)} className="w-full h-11 rounded-xl bg-brand-50 text-brand-700 font-bold text-[14px] mt-4 hover:bg-brand-100 transition flex items-center justify-center gap-1.5">View Details <Icon name="arrow-right" size={15} color="#1A6FFF" /></button>
               </Card>
             ))}
-            {rows.length === 0 && <InlineNote>No {filter.toLowerCase()} deals.</InlineNote>}
+            {rows.length === 0 && filter === 'Active' && all.some((d) => d.group === 'completed') ? (
+              <InlineNote>
+                No active deals.{' '}
+                <button type="button" onClick={() => setFilter('Completed')} className="font-bold text-brand-700 hover:underline">View completed</button>
+              </InlineNote>
+            ) : rows.length === 0 ? <InlineNote>No {filter.toLowerCase()} deals.</InlineNote> : null}
             {page.hasMore && <button type="button" disabled={page.loadingMore} onClick={page.loadMore} className="w-full h-11 rounded-xl border border-ink-200 text-[14px] font-semibold text-ink-700 hover:bg-ink-50 transition disabled:opacity-60">{page.loadingMore ? 'Loading…' : 'Load more'}</button>}
           </div>
         )}

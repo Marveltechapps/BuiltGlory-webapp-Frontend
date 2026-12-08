@@ -26,10 +26,12 @@ test('NRI Services browses every home in NRI mode, Organic opens its page; other
 });
 
 test('Organic tabs group the regular listing types like the design', () => {
-  assert.deepEqual(ORGANIC_SUBS.map(([k]) => k), ['all', 'residential', 'commercial', 'plot', 'farmhouse', 'apartment', 'villa', 'homes']);
+  assert.deepEqual(ORGANIC_SUBS.map(([k]) => k), ['all', 'residential', 'commercial', 'plot', 'farmhouse', 'apartment', 'villa', 'homes', '3d', 'senior']);
   assert.equal(organicSub('all')[3], null);
   assert.deepEqual(organicSub('plot')[3], ['plot', 'land']);
   assert.deepEqual(organicSub('homes')[3], ['organic_home', '3d_printing', 'ceo_mansion', 'holiday_home']);
+  assert.deepEqual(organicSub('3d')[3], ['3d_printing']);
+  assert.equal(organicSub('senior')[3], 'senior');
   assert.equal(organicSub('nope')[0], 'all');
 });
 

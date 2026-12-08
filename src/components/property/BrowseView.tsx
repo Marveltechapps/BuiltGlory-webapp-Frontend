@@ -10,6 +10,7 @@ import { BytesPanel, CatTile, PropCard } from '../ui/PropCard';
 import { PhotoPlaceholder } from '../ui/Photo';
 import { Loading, ErrorState } from '../ui/StateViews';
 import { useApiQuery } from '../../hooks/useApiQuery';
+import { useBytesStories } from '../../hooks/useContent';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { listProperties } from '../../services/propertyService';
@@ -57,6 +58,7 @@ interface BrowseProps { initialType?: string; initialSearch?: string; initialNri
 /** Buy: category picker, then filter bar + live map beside the results list (GET /properties). */
 export function BrowseView({ initialType, initialSearch, initialNri, showAll }: BrowseProps) {
   const router = useRouter();
+  const stories = useBytesStories();
   const { requireAuth } = useSession();
   const { toast, toastError } = useToast();
   const validType = initialType && typeById(initialType) && initialType !== 'nri' ? initialType : null;
@@ -186,7 +188,7 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
     return typeof latitude === 'number' && typeof longitude === 'number' ? [{ id: p._id, latitude, longitude, label: formatINR(p.price).replace('₹ ', '₹') }] : [];
   });
   const selected = pinSel ? list.find((p) => p._id === pinSel) ?? null : null;
-  const bytes = kindTypes.length === 1 ? bytesFor(kindTypes[0]) : null;
+  const bytes = kindTypes.length === 1 ? bytesFor(kindTypes[0], stories) : null;
   const title = seniorMode ? 'Senior-friendly homes' : kindTypes.length === 1 ? `${typeName(kindTypes[0]!)} for sale` : 'Real estate & homes for sale';
   const cityLabel = city || 'India';
 
@@ -257,7 +259,7 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
           <div className="p-4 lg:p-5">
             <h1 className="text-[20px] font-extrabold tracking-tight text-ink-900">{title}</h1>
             <div className="flex items-center justify-between gap-3 mt-1">
-              <span className="text-[13.5px] text-ink-700"><b className="text-ink-900">{query.loading && !query.data ? '…' : count}</b> results{city ? ` in ${city}` : ''}{term ? ` for “${term}”` : ''}</span>
+              <span className="text-[13.5px] text-ink-700"><b className="text-ink-900">{query.loading && !query.data ? '…' : count}</b> {count === 1 ? 'result' : 'results'}{city ? ` in ${city}` : ''}{term ? ` for “${term}”` : ''}</span>
               <label className="flex items-center gap-1.5 text-[13.5px] font-bold text-brand-700">Sort:
                 <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="bg-transparent outline-none font-bold text-brand-700 cursor-pointer">
                   <option value="relevance">Relevance</option><option value="low">Price (low to high)</option><option value="high">Price (high to low)</option><option value="area">Largest area</option>

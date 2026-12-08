@@ -34,8 +34,32 @@ export const propertyLocality = (p: Property) => p.address?.locality || p.addres
 export const propertyCity = (p: Property) => p.address?.city || '';
 export const propertyLocation = (p: Property) => [propertyLocality(p), propertyCity(p)].filter(Boolean).join(', ');
 
-/** The backend treats `verified=true` as `status: "available"` (properties/repository.js buildFilter). */
-export const isVerified = (p: Property) => p.status === 'available';
+/** Legal verification set by the Builtglory team; the same flag backs the `verified=true` list filter. */
+export const isVerified = (p: Property) => p.isVerified === true || p.verification?.isVerified === true;
+
+/** "4.5 (12)" from `rating { average, count }`, or null before anyone has rated the listing. */
+export const propertyRating = (p: Property) => {
+  const avg = p.rating?.average;
+  if (avg == null || !Number.isFinite(avg) || avg <= 0) return null;
+  return `${avg.toFixed(1)}${p.rating?.count ? ` (${p.rating.count})` : ''}`;
+};
+
+/** A live listing offer; the API already drops expired ones, this also hides one that expires while the page is open. */
+export const activeOffer = (p: Property, now = Date.now()) => {
+  const offer = p.offer;
+  if (!offer?.label) return null;
+  if (offer.expiresAt && new Date(offer.expiresAt).getTime() <= now) return null;
+  return offer;
+};
+
+/** The live offer price, or null when there is no offer or its price is not below the list price (same rule as the mobile app). */
+export const offerPrice = (p: Property, now?: number) => {
+  const price = Number(activeOffer(p, now)?.price);
+  return price > 0 && price < p.price ? price : null;
+};
+
+/** What the buyer pays today: the offer price when there is one, else the list price. */
+export const currentPrice = (p: Property) => offerPrice(p) ?? p.price;
 
 export const unitNumber = (p: Property) => String(p.specs?.unitNo ?? p.specs?.unitNumber ?? '') || '';
 

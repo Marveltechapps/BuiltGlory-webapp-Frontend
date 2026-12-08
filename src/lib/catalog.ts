@@ -22,7 +22,7 @@ export const PROPERTY_TYPES: PropertyTypeOption[] = [
   { id: 'fractional', api: 'fractional', label: 'Fractional', sub: 'Ownership', icon: 'pie-chart' },
   { id: '3d-print', api: '3d_printing', label: '3D Print', sub: 'Home', icon: 'box' },
   { id: 'organic', api: 'organic_home', label: 'Organic', sub: 'Home', icon: 'leaf' },
-  { id: 'ceo-mansion', api: 'ceo_mansion', label: 'CEO', sub: 'Mansion', icon: 'crown' },
+  { id: 'ceo-mansion', api: 'ceo_mansion', label: 'Luxury', sub: 'Mansion', icon: 'crown' },
   { id: 'holiday', api: 'holiday_home', label: 'Holiday', sub: 'Home', icon: 'umbrella' },
   { id: 'farmhouse', api: 'farmhouse', label: 'Farmhouse', sub: '', icon: 'warehouse' },
   { id: 'nri', api: 'nri', label: 'NRI', sub: 'Services', icon: 'globe' },
@@ -36,8 +36,11 @@ export const PROPERTY_TYPES: PropertyTypeOption[] = [
  */
 export const buyTypeHref = (id: string) => (id === 'nri' ? '/browse?nri=1' : id === 'organic' ? '/organic?sub=homes' : `/browse?type=${encodeURIComponent(id)}`);
 
-/** Organic page tabs: [key, label, photo, backend types shown] — the same listings as Buy, grouped (`null` = every type). */
-export const ORGANIC_SUBS: Array<[key: string, label: string, img: string, types: ApiPropertyType[] | null]> = [
+/**
+ * Organic page tabs: [key, label, photo, what it shows] — the same listings as Buy, grouped.
+ * `null` shows every type; `'senior'` shows senior-friendly homes (derived from listing data, not a backend type).
+ */
+export const ORGANIC_SUBS: Array<[key: string, label: string, img: string, shows: ApiPropertyType[] | 'senior' | null]> = [
   ['all', 'All', 'p11', null],
   ['residential', 'Residential', 'p6', ['apartment', 'villa', 'ceo_mansion', 'interior', 'organic_home', '3d_printing', 'holiday_home', 'fractional', 'residential']],
   ['commercial', 'Commercial', 'p4', ['commercial']],
@@ -46,6 +49,8 @@ export const ORGANIC_SUBS: Array<[key: string, label: string, img: string, types
   ['apartment', 'Apartment', 'p1', ['apartment', 'interior']],
   ['villa', 'Villa', 'p2', ['villa', 'fractional']],
   ['homes', 'Homes', 'p11', ['organic_home', '3d_printing', 'ceo_mansion', 'holiday_home']],
+  ['3d', '3D Homes', 'p10', ['3d_printing']],
+  ['senior', 'Senior Citizen', 'senior', 'senior'],
 ];
 export const organicSub = (key?: string | null) => ORGANIC_SUBS.find(([k]) => k === key) ?? ORGANIC_SUBS[0]!;
 
@@ -63,13 +68,14 @@ export const NRI_SERVICES: Array<[string, string]> = [
   ['wrench', 'Plumbing & electrical repairs'], ['building', 'Society maintenance dues'], ['users', 'Tenant search & rent collection'],
   ['key-round', 'Safe key custody'], ['file-text', 'Document custody'],
 ];
+/** Every service except tenant search starts ticked (design default). */
+export const DEFAULT_NRI_SERVICES = NRI_SERVICES.map(([, t]) => t).filter((t) => t !== 'Tenant search & rent collection');
 export const NRI_COUNTRIES: Array<[string, string]> = [['UAE', '+971'], ['USA', '+1'], ['UK', '+44'], ['Singapore', '+65'], ['Canada', '+1'], ['Australia', '+61'], ['Saudi Arabia', '+966'], ['Other', '+']];
 
 /** Category photo for each tile (design art in public/img — decorative, never shown as a listing photo). */
 export const CAT_IMG: Record<string, string> = { plot: 'p3', apartment: 'p1', villa: 'p2', commercial: 'p4', land: 'p8', fractional: 'p9', '3d-print': 'p10', organic: 'p11', 'ceo-mansion': 'p12', holiday: 'p13', farmhouse: 'p14', nri: 'nri', senior: 'senior', interior: 'p15' };
-/** Design photos that also ship as a smaller `-s` file (the design's `photoSrc(key, true)`). */
-const SMALL_IMG = new Set(['in-living', 'nri', 'senior', 'p1', 'p2', 'p3', 'p4', 'p8', 'p9', 'p10']);
-export const designImg = (key: string, small = false) => `/img/${key}${small && SMALL_IMG.has(key) ? '-s' : ''}.jpg`;
+/** Design photo by key; category and interior photos also ship as a smaller `-s` file for tiles and cards. */
+export const designImg = (key: string, small = false) => `/img/${key}${small ? '-s' : ''}.jpg`;
 export const catImg = (id: string) => designImg(CAT_IMG[id] ?? 'p1', true);
 
 /** Popular localities (Home chips, footer, search). */
@@ -114,12 +120,12 @@ export const BYTES: Record<string, BytesStory> = {
     name: 'Organic Home', why: 'Why an organic home', tint: '#F0FDF4', border: '#BBF7D0', ink: '#166534',
     title: 'We specialise in organic home construction',
     line: "Together, we save the next generation. If you care about your family's health and future, Builtglory is your next move. We deliver a home that protects your children's health and future.",
-    points: [['sprout', 'Organic construction', 'Homes built the natural way'], ['baby', "Children's health", 'A healthier home for your family'], ['heart-handshake', 'Next generation', 'Building for the future, together']],
+    points: [['sprout', 'Organic construction', 'Homes built the natural way'], ['gauge', 'Air & water monitoring', 'Indoor sensors track air and water quality'], ['wind', 'Better air quality', 'Cross-ventilation, earth walls and indoor plants'], ['sun', 'Energizing light', 'Rooms planned around natural daylight'], ['baby', "Children's health", 'A healthier home for your family'], ['heart-handshake', 'Next generation', 'Building for the future, together']],
   },
 };
 const BYTES_FOR: Record<string, string> = { plot: 'plot', land: 'plot', commercial: 'commercial', '3d-print': '3d', apartment: 'residential', villa: 'residential', 'ceo-mansion': 'residential', interior: 'residential', organic: 'organic' };
-/** Story for a design category id (e.g. '3d-print'). */
-export const bytesFor = (typeId?: string | null): BytesStory | null => (typeId ? BYTES[BYTES_FOR[typeId] ?? ''] ?? null : null);
+/** Story for a design category id (e.g. '3d-print'); pass `useBytesStories()` to include dashboard edits. */
+export const bytesFor = (typeId?: string | null, stories: Record<string, BytesStory> = BYTES): BytesStory | null => (typeId ? stories[BYTES_FOR[typeId] ?? ''] ?? null : null);
 
 export const typeByApi = (api?: string) => PROPERTY_TYPES.find((t) => t.api === api);
 export const typeById = (id?: string | null) => PROPERTY_TYPES.find((t) => t.id === id);

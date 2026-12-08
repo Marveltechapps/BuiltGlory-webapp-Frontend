@@ -14,7 +14,9 @@ import { useRecordRefresh } from '../../lib/realtime';
 import { useToast } from '../../context/ToastContext';
 import { cancelVisit, listMyVisits } from '../../services/visitService';
 import { errorMessage } from '../../services/api';
-import { shortDate } from '../../lib/format';
+import { cx, shortDate } from '../../lib/format';
+import { advisorName, advisorTel } from '../../lib/advisor';
+import { ThumbFill, gradFor } from '../ui/Photo';
 import type { Visit } from '../../types/visit';
 
 const TABS = ['All', 'Upcoming', 'Completed', 'Cancelled'];
@@ -65,10 +67,22 @@ export function VisitsList() {
               const book = `/properties/${v.propertyId}/visit?${enquiryQuery}`;
               const title = v.propertySnapshot?.title || 'Property';
               const location = v.propertySnapshot?.location;
+              const advisor = advisorName(v.assignedAdvisor);
+              const tel = advisorTel(v.assignedAdvisor);
               return (
                 <Card key={v._id} className="p-5">
                   <div className="flex items-start justify-between gap-3">
-                    <div><h3 className="text-[16px] font-bold text-ink-900">{title}</h3><div className="text-[13px] text-ink-500 mt-0.5">With your Builtglory advisor · {v.visitType === 'virtual' ? 'Video call' : 'Site visit'}{location ? ` · ${location}` : ''}</div></div>
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className={cx('w-14 h-14 rounded-xl bg-gradient-to-br shrink-0 relative overflow-hidden group', gradFor(v.propertyId))}><ThumbFill src={v.propertySnapshot?.coverPhoto} /></div>
+                      <div className="min-w-0">
+                        <h3 className="text-[16px] font-bold text-ink-900">{title}</h3>
+                        <div className="text-[13px] text-ink-500 mt-0.5">{v.visitType === 'virtual' ? 'Video call' : 'Site visit'}{location ? ` · ${location}` : ''}</div>
+                        <div className="text-[12.5px] text-ink-500 mt-0.5">
+                          {v.sellerDisplayName && <>Seller: <b className="text-ink-700">{v.sellerDisplayName}</b> · </>}
+                          Advisor: {tel && advisor ? <a href={tel} className="font-bold text-brand-600 hover:underline">{advisor}</a> : <b className="text-ink-700">{advisor ?? 'Builtglory team'}</b>}
+                        </div>
+                      </div>
+                    </div>
                     <Tag tone={g === 'completed' ? 'green' : g === 'cancelled' ? 'rose' : 'brand'}>{v.status === 'missed' ? 'missed' : g}</Tag>
                   </div>
                   <div className="flex items-center gap-5 text-[13px] font-semibold text-brand-600 mt-3">

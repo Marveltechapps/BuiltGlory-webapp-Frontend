@@ -28,6 +28,8 @@ import { cx, formatINR } from '../../lib/format';
 import type { MarketEstimate, SellRequest, SellRequestPayload } from '../../types/sellRequest';
 
 const STEPS = ['Basic Details', 'Location & Address', 'Property Details', 'Amenities', 'Add Photos', 'Expected Price'];
+/** Sellers pick the actual building or land type; Organic is a Buy-side category only. */
+const SELL_TYPES = PROPERTY_TYPES.filter((t) => t.id !== 'organic');
 const MIN_PHOTOS = 5; // sellRequests/validationRules.js SELL_LIMITS.photosMin
 const MIN_TITLE = 8; // SELL_LIMITS.titleMin
 const GRADS = ['from-red-400 to-rose-400', 'from-blue-400 to-indigo-500', 'from-emerald-400 to-teal-500', 'from-violet-400 to-purple-500'];
@@ -79,7 +81,7 @@ function RecentlySold() {
         return (
           <div key={p._id} className="w-44 shrink-0 rounded-2xl border border-ink-200 overflow-hidden bg-white">
             <div className={cx('h-24 bg-gradient-to-br relative', GRADS[i % GRADS.length])}><svg viewBox="0 0 120 30" className="absolute bottom-0 left-0 w-full opacity-40"><path d="M0 20 Q30 8 60 18 T120 14 V30 H0 Z" fill="#fff" /></svg></div>
-            <div className="p-3"><div className="text-[15px] font-extrabold text-brand-600">{formatINR(p.price).replace('₹ ', '₹')}</div><div className="text-[12px] text-ink-400 mt-0.5">{days ? `Sold in ${days} days` : 'Sold'}</div></div>
+            <div className="p-3"><div className="text-[15px] font-extrabold text-brand-600">{formatINR(p.price).replace('₹ ', '₹')}</div><div className="text-[12px] text-ink-400 mt-0.5">{days ? `Sold in ${days} day${days === 1 ? '' : 's'}` : 'Sold'}</div></div>
           </div>
         );
       })}
@@ -336,7 +338,7 @@ export function SellWizard({ draftId: resumeId, initialType }: { draftId?: strin
       <h1 className="text-[26px] font-extrabold tracking-tight text-ink-900">What Would You Like to Sell?</h1>
       <p className="text-[14px] text-ink-500 mt-1.5">Select property type to get started.</p>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mt-6">
-        {PROPERTY_TYPES.map((t) => <CatTile key={t.id} t={t} active={type === t.id} onClick={() => requireAuth(() => { setType(t.id); setF((o) => ({ ...o, subType: '' })); setPicking(false); })} />)}
+        {SELL_TYPES.map((t) => <CatTile key={t.id} t={t} active={type === t.id} onClick={() => requireAuth(() => { setType(t.id); setF((o) => ({ ...o, subType: '' })); setPicking(false); })} />)}
       </div>
       <Card className="p-5 mt-6 flex items-center gap-4 bg-brand-50/50 !border-brand-100">
         <div className="w-11 h-11 rounded-xl bg-white grid place-items-center shrink-0"><Icon name="info" size={20} color="#1A6FFF" /></div>

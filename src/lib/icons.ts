@@ -11,7 +11,7 @@ import {
   VolumeX,
 } from 'lucide';
 import { Accessibility, HeartHandshake, Hospital, Receipt, Wrench } from 'lucide';
-import { ArrowDown, Droplet, Flower2, Gauge, HandCoins, HeartPulse, Moon, PaintRoller, Wind } from 'lucide';
+import { ArrowDown, ArrowUp, Droplet, Flower2, Gauge, HandCoins, HeartPulse, Moon, PaintRoller, Wind } from 'lucide';
 import { Award, BrickWall, Columns3, FileCheck, History, Hourglass, PenTool, PiggyBank, Sprout, Timer, List, Bath, Flag } from 'lucide';
 import {
   AirVent,
@@ -349,6 +349,7 @@ export const ICONS: Record<string, IconNode> = {
   'bath': Bath,
   'flag': Flag,
   'arrow-down': ArrowDown,
+  'arrow-up': ArrowUp,
   'droplet': Droplet,
   'flower-2': Flower2,
   'gauge': Gauge,

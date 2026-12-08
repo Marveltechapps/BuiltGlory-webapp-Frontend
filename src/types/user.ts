@@ -45,6 +45,8 @@ export interface User {
   role?: CustomerRole;
   profilePhoto?: string;
   hasPassword?: boolean;
+  /** Linked Google / Apple sign-ins. */
+  authProviders?: Partial<Record<'google' | 'apple', { email?: string; linkedAt?: string }>>;
   city?: string;
   state?: string;
   country?: string;
@@ -95,6 +97,17 @@ export interface AuthSession {
   expiresInSeconds: number;
   user?: User;
 }
+
+/** Google / Apple sign-in for an identity without a verified phone: send an OTP, then verify it with `socialToken`. */
+export interface SocialPhoneRequired {
+  needsPhoneVerification: true;
+  socialToken: string;
+  expiresInSeconds: number;
+  profile: { provider: 'google' | 'apple'; providerLabel: string; email?: string | null; name?: string | null };
+}
+
+/** `POST /auth/customer/oauth/{google,apple}` */
+export type SocialLoginResult = AuthSession | SocialPhoneRequired;
 
 export interface OtpSendResult {
   requestId: string;

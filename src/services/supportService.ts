@@ -22,6 +22,11 @@ export function replyToTicket(ticketId: string, message: string) {
   return apiSend<SupportTicket>('POST', `/me/support/tickets/${encodeURIComponent(ticketId)}/responses`, { message, clientMessageId });
 }
 
+/** POST /me/support/tickets/:ticketId/responses `{ resolve: true }` — marks the ticket resolved without a reply. */
+export function resolveTicket(ticketId: string) {
+  return apiSend<SupportTicket>('POST', `/me/support/tickets/${encodeURIComponent(ticketId)}/responses`, { resolve: true });
+}
+
 /** POST /me/support/tickets/:ticketId/read */
 export function markTicketRead(ticketId: string) {
   return apiSend<SupportTicket>('POST', `/me/support/tickets/${encodeURIComponent(ticketId)}/read`);

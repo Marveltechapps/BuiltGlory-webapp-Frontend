@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { Icon } from '../ui/Icon';
-import { LogoMark } from '../ui/LogoMark';
+import { BrandLogo } from '../ui/LogoMark';
 import { Card } from '../ui/Card';
 import { PageWrap } from '../ui/PageWrap';
 import { useContent } from '../../hooks/useContent';
@@ -39,7 +39,7 @@ export function About() {
   return (
     <PageWrap className="!max-w-[1120px] web-split">
       <Card className="p-8 text-center">
-        <LogoMark className="w-20 h-20 rounded-3xl mx-auto shadow-[0_10px_30px_-6px_rgba(26,111,255,.6)]" />
+        <BrandLogo className="h-16 w-auto mx-auto" />
         <h1 className="text-[24px] font-extrabold tracking-tight text-ink-900 mt-4">Builtglory</h1>
         <div className="text-[13px] text-ink-400">{version ? `Version ${version}` : ' '}</div>
         <p className="text-[14px] text-ink-600 leading-relaxed mt-4 max-w-md mx-auto">{about?.body || about?.excerpt || (content.loading ? 'Loading…' : 'Builtglory is a zero-brokerage real estate platform where every listing is legally verified before it reaches you.')}</p>

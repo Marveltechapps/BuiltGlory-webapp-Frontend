@@ -1,9 +1,19 @@
 import type { Visit } from './visit';
+import type { AssignedAdvisor } from './property';
 
 export type EnquiryStatus = 'new' | 'responded' | 'visit_scheduled' | 'negotiating' | 'closed';
 export type PreferredContact = 'phone' | 'whatsapp' | 'email';
 export type InterestType = 'schedule_visit' | 'price_negotiation' | 'more_details';
 export type PreferredVisitTime = 'tomorrow_morning' | 'tomorrow_afternoon' | 'this_weekend_morning' | 'this_weekend_afternoon' | 'custom';
+export type NriPlan = 'self' | 'maintain';
+
+/** NRI purchase plan stored on the enquiry (`nri` on create, `PATCH /me/buy-enquiries/:id/nri` to change it). */
+export interface EnquiryNri {
+  plan: NriPlan;
+  country?: string;
+  services?: string[];
+  planUpdatedAt?: string;
+}
 
 /** Sales deal linked to an enquiry (salesDeals schema, returned inside the enriched enquiry). */
 export interface LinkedDeal {
@@ -25,9 +35,11 @@ export interface BuyEnquiry {
   referenceId: string;
   buyerId: string;
   propertyId: string;
-  propertySnapshot?: { title?: string; price?: number; type?: string; location?: string };
+  propertySnapshot?: { title?: string; price?: number; type?: string; location?: string; city?: string; coverPhoto?: string | null };
   buyerSnapshot?: { name?: string; phone?: string; email?: string; userType?: string };
   enquiryTypes?: string[];
+  nri?: EnquiryNri | null;
+  assignedAdvisor?: AssignedAdvisor | null;
   preferredContact: PreferredContact;
   interestType: InterestType;
   preferredVisitTime?: PreferredVisitTime | null;
@@ -50,6 +62,7 @@ export interface CustomerDeal {
   id: string;
   title: string;
   price: number | null;
+  coverPhoto?: string | null;
   stage: string;
   stageLabel: string;
   progressPercent: number;
@@ -62,6 +75,7 @@ export interface CreateEnquiryPayload {
   propertyId: string;
   /** Free-form tags (≤ 80 chars each) — carries the design's Interest / Budget / Planning-to-buy picks. */
   enquiryTypes?: string[];
+  nri?: { plan: NriPlan; country?: string; services?: string[] };
   preferredContact: PreferredContact;
   interestType: InterestType;
   preferredVisitTime?: PreferredVisitTime | null;

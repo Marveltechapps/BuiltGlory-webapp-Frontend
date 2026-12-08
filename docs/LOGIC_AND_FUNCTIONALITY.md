@@ -59,6 +59,7 @@ After sign-in the app also:
 | --- | --- | --- |
 | `/` | Home dashboard | no |
 | `/browse?type=&search=` | Buy (type picker → results) | no |
+| `/organic?sub=` | Organic homes (`sub`: `all`, `residential`, `commercial`, `plot`, `farmhouse`, `apartment`, `villa`, `homes`, `3d`, `senior`) | no |
 | `/search` | Search | no (recent searches need sign-in) |
 | `/properties/:id` | Property detail | no |
 | `/properties/:id/enquiry` | Submit enquiry | yes |
@@ -93,7 +94,7 @@ After sign-in the app also:
 
 | Value | Rule |
 | --- | --- |
-| Verified | `status === "available"` |
+| Verified | `isVerified === true` or `verification.isVerified === true` (set by admins after title, legal and site checks) |
 | Area (sqft) | first positive of `specs.builtUpArea`, `carpetArea`, `plotArea`, `area` |
 | BHK | `specs.bhk` as a number (0 = hide) |
 | Price per sqft | `round(price / area)` (hidden when area is 0) |
@@ -131,7 +132,7 @@ After sign-in the app also:
 | Fractional Ownership | `fractional` |
 | 3D Print Home | `3d_printing` |
 | Organic Home | `organic_home` |
-| CEO Mansion | `ceo_mansion` |
+| Luxury Mansion | `ceo_mansion` |
 | Holiday Home | `holiday_home` |
 | Farmhouse | `farmhouse` |
 | NRI Services | `nri` |
@@ -216,6 +217,18 @@ Step notes: step 1 shows `submittedAt`; step 3 the next visit date/time; step 4 
 
 The enquiry form sends the design's Interest / Budget / Planning-to-buy picks as `enquiryTypes` tags (Home Loan maps to `interestType: more_details`).
 
+**NRI purchases** have no fields of their own in the API, so they also travel as `enquiryTypes` tags (`src/lib/nriEnquiry.ts`) and are read back on My Enquiries and Enquiry Status:
+
+| Tag | When |
+| --- | --- |
+| `NRI plan: Buy only` or `NRI plan: Buy + Builtglory Maintenance` | every NRI purchase |
+| `NRI country: <country>` | every NRI purchase |
+| `NRI services: <a>; <b>; …` | maintenance plan only; repeated when the list passes 80 characters |
+
+The API accepts at most 10 tags of 80 characters, which is why several services share one tag. "Add maintenance" on a Buy-only enquiry sends `POST /callbacks`; the enquiry keeps "Buy only" because a customer cannot edit it.
+
+Enquiries carry no photo. The thumbnails are matched by `propertyId` from `GET /properties?limit=100` (not `GET /properties/:id`, which counts a view). A listing outside that result shows a gradient.
+
 **List badge and note:**
 
 | Case | Badge (tone) | Note |
@@ -255,18 +268,20 @@ Steps: Submitted · Verification Call · Document Verification · Site Inspectio
 
 **List groups and tabs:** Sold = `sold`; Withdrawn = `paused`, `rejected`; Active = all other non-draft statuses; drafts appear only under "All".
 
-### 3.6 My Deals (derived — there is no customer deals endpoint)
+### 3.6 My Deals
 
-| Source | Row included when | Title / price | Badge | Progress | Opens |
-| --- | --- | --- | --- | --- | --- |
-| Buyer: `GET /me/buy-enquiries` | the enquiry has a `deal` | deal or enquiry property title; `financials.agreedPrice` → `offeredPrice` → snapshot price | `customerStageLabel`, or Completed when closed | `round(i / 10 × 100)` where `i` is the 0-based current step; 100 when closed | `/enquiries/:id` |
-| Seller: `GET /me/sell-requests` + `GET …/:id/activity` for every non-draft, non-rejected listing | offer accepted or sold | listing title; `offer.amount` | stage `seller_payout` → Registration; `documentation` → Payment Schedule; sold → Completed; else Deal Confirmed | `round(i / 12 × 100)` (0-based step); 100 when sold | the matching `/listings/:id/...` page |
+`GET /me/deals` returns buyer and seller rows with server-side progress. Each row has `side`, `title`, `price`, `stage` / `stageLabel`, `progressPercent`, `coverPhoto`, `enquiryId?`, `sellRequestId?`.
+
+| Side | Opens |
+| --- | --- |
+| Buyer | `/enquiries/:enquiryId` |
+| Seller | the matching `/listings/:sellRequestId/...` page for the stage |
 
 Tabs: All · Active · Completed (default Active).
 
-### 3.7 My Visits (derived — there is no customer visits endpoint)
+### 3.7 My Visits
 
-Visits = every `visits[]` item across `GET /me/buy-enquiries`, newest date first. Visits created without an `enquiryId` do not appear.
+`GET /me/visits` returns every buyer visit (including bookings that have no enquiry), newest first. Each row includes `propertySnapshot { title, location, price, coverPhoto }`, `sellerDisplayName` and `assignedAdvisor`.
 
 | Tab | Visit status |
 | --- | --- |
@@ -281,6 +296,8 @@ Card line 2: "Site visit" or "Video call" + property location.
 ## 4. Screens
 
 ### 4.1 Home (`/`)
+- **Hero**: two slides, Organic first, then Buy & Sell with the search box. The video does not autoplay for visitors who prefer reduced motion.
+- **Offers** = published CMS banners (`GET /content?section=banner`); hidden when there are none.
 - **Live listings** stat = `meta.total` of `GET /properties?limit=1`. Other stats (100% verified, 0% brokerage, 24×7 support) are fixed copy.
 - **Featured** = `GET /properties?featured=true&limit=6`; empty → "No featured properties yet" with Browse button.
 - **Upcoming launches** = `GET /properties?upcoming=true&limit=4` (wide cards); empty → "No upcoming launches right now".
@@ -294,8 +311,13 @@ Card line 2: "Site visit" or "Video call" + property location.
 - Grid / map toggle. Map pins are placed from the results' latitude/longitude; without coordinates the design's fixed pin layout is used.
 - Empty → "No properties match" + Clear filters.
 
+### 4.2a Organic (`/organic`)
+- All live listings (`GET /properties?limit=100`) are grouped into 10 categories in the browser by `type`. Senior Citizen shows senior-friendly homes (lift or ground floor).
+- The open category is kept in `?sub=`, so the top-bar menu, the tiles and shared links agree. Picking one scrolls to its listings; "Back to categories" returns.
+- Search, budget, bedrooms and sort filter the loaded listings. Page text and Built Glory Bytes come from `GET /organic/page` and `GET /organic/bytes` (published in the dashboard); the design's fixed copy is used only when a field is empty.
+
 ### 4.3 Search (`/search`)
-- Recent searches: `GET /me/searches` (signed in only). "Clear all" → `DELETE /me/searches`. The × on one item hides it for this visit only.
+- Recent searches: `GET /me/searches` (signed in only). "Clear all" → `DELETE /me/searches`. The × on one item hides it for this visit only (the API also has `DELETE /me/searches/:term`, which the web does not call yet).
 - Trending: `GET /search/trending` (hidden when empty).
 - Enter / tap a term → `POST /me/searches` (signed in, best-effort) → `/browse?search=<term>`.
 - Browse by type → `/browse?type=<id>`.
@@ -305,7 +327,7 @@ Card line 2: "Site visit" or "Video call" + property location.
 - Gallery: real photos; arrows and dots only when there are 2+ photos; thumbnails; "+N" on the third; full-screen lightbox (Esc, ←, →).
 - Tiles VR Tour / Aerial / Specs / Location → sub-pages (sign-in required).
 - Tabs: Overview (6 highlight cards + description), Specifications, Amenities, Floor plan (`media.floorPlanUrl`), Location (map + "Get directions").
-- Sidebar: price, ₹/sqft, Negotiable/Fixed price, EMI estimate, Submit enquiry, Compare, NRI video tour; advisor card ("Builtglory Advisor", call → support `telUrl`, views/enquiries counters); Builtglory Assured note.
+- Sidebar: price, ₹/sqft, Negotiable/Fixed price, EMI estimate, Submit enquiry, Compare, NRI video tour; listing offer ribbon when `offer` is live; advisor card from `assignedAdvisor` (falls back to "Builtglory Advisor" / support `telUrl`); views/enquiries counters; Builtglory Assured / Verified badge from `isVerified`.
 - Share: native share sheet or copy link. Save: optimistic `POST`/`DELETE /properties/:id/save`.
 - Similar properties: same `type` (limit 4, excluding this one), topped up with any listings to make 3.
 
@@ -338,7 +360,7 @@ Card line 2: "Site visit" or "Video call" + property location.
 - `POST /visits` with `visitType: "virtual"` and the active enquiry id if there is one.
 
 ### 4.9 Sell wizard (`/sell`)
-1. **Type picker** (sign-in required) + "Not sure? Call Us" + Recently sold (`GET /properties?recentlySold=true&limit=4`, "Sold in N days") + "Why sell" chips.
+1. **Type picker** (13 categories: every Buy category except Organic; sign-in required) + "Not sure? Call Us" + Recently sold (`GET /properties?recentlySold=true&limit=4`, "Sold in N days") + "Why sell" chips.
 2. **Six steps** with progress rail; a step can be revisited, not skipped.
 
 | Step | Fields | "Continue" enabled when |
@@ -364,10 +386,10 @@ Card line 2: "Site visit" or "Video call" + property location.
 | Accept offer | Confirmation dialog → `offer-decision {accepted}` → Deal confirmed. |
 | Counter offer | Amount (digits only, > 0), notes ≤ 1000 → `offer-decision {countered}` → Counter sent. |
 | Counter sent | Shows `offer.amount` vs `offer.counterAmount`. |
-| Deal confirmed | Agreed price, term-sheet preview (built from activity data; download not available), "Confirm Deal" if not yet accepted. Bank details form (see validation below) → `PATCH /me {bankDetails}` → Payment schedule. |
+| Deal confirmed | Agreed price, term-sheet preview; Download opens `GET /me/sell-requests/:id/documents` then `GET /documents/:id/read-url`. "Confirm Deal" if not yet accepted. Bank details form (see validation below) → `PATCH /me {bankDetails}` → Payment schedule. |
 | Payment schedule | `payoutSchedule[]` with due label and status, payment mode "Bank Transfer (escrow)", total = offer amount. "Confirm Schedule" → Registration. |
 | Registration | Appointment card (or "To be scheduled"), office + map link, document checklist (local ticks). "Add to Calendar" downloads an `.ics` when a date exists. "Confirm Appointment" (all ticked) → `POST …/messages` → Sold page if sold, else Listing status. |
-| Sold | Payment Received/Pending, Registration Completed/Pending; sale-deed download not available; Contact Builtglory → `/support`. |
+| Sold | Payment Received/Pending, Registration Completed/Pending; Sale Deed / Payment Receipt / Registration Certificate open via the same documents + read-url flow when present; Contact Builtglory → `/support`. |
 
 **Bank details validation:** holder, bank, account number, IFSC required; account number 6–18 digits and equal to the confirmation; IFSC matches `^[A-Za-z]{4}0[A-Za-z0-9]{6}$`. Only the **last 4 digits** are sent (`accountNumberLast4`). A saved account shows "Saved account ending ••1234".
 
@@ -409,7 +431,7 @@ Card line 2: "Site visit" or "Video call" + property location.
 | App settings | Language (stored in browser). Location: GPS → geolocation → `PATCH /me {latitude, longitude, city}`; Manual → onboarding city picker (`/onboarding?stage=prefs`). |
 | Privacy & data | Four toggles (stored in browser). "Download my data" = `GET /me` saved as JSON. "Delete my data" → Delete account. |
 | Delete account | See §4.15. |
-| About | CMS `about` text, version (`app/config` → CMS), Listings count (live), "18 Cities" and "4.8★" fixed copy; links to Terms / Privacy / Legal & RERA, Rate the app (store URL), Share. |
+| About | CMS `about` text, version (`app/config`), Listings count (live), Cities and App rating from `app/config.stats`; links to Terms / Privacy / Legal & RERA, Rate the app (store URL), Share. |
 
 ### 4.14 Help and support
 | Screen | Behaviour |
@@ -439,16 +461,16 @@ Card line 2: "Site visit" or "Video call" + property location.
 ### 4.17 Sign in / sign up (`/login` and the gate)
 | Mode | Rules |
 | --- | --- |
-| Log in — OTP (default) | mobile required, 10 digits → send OTP → 6-digit verify |
-| Log in — Password | phone/email required, password ≥ 6 chars, then error "Password sign-in isn't available yet. Use OTP to sign in." |
-| Sign up | name ≥ 2, mobile 10 digits, valid email, password strength ≥ "Fair" (8+ chars with a number or capital), terms accepted → OTP → verify → `PATCH /me {name, email, role, userType}` |
-| Forgot password | error "Password reset isn't available…" |
-| Google / Apple | toast "not available yet" |
+| Log in — OTP | mobile required, 10 digits → send OTP → 6-digit verify (optional `socialToken` when finishing a Google / Apple sign-in that needs a phone) |
+| Log in — Password (default) | phone/email required, password ≥ 6 chars → `POST /auth/customer/password/login` |
+| Sign up | name ≥ 2, mobile 10 digits, valid email, password strength ≥ "Fair" (8+ chars with a number or capital), terms accepted → OTP → verify → `PUT /me/password` → `PATCH /me {name, email, role, userType}` |
+| Forgot password | phone → `POST /auth/customer/password/forgot` → OTP + new password → `POST /auth/customer/password/reset` |
+| Google / Apple | Identity Services / Apple JS → `POST /auth/customer/oauth/google` or `/apple`. Session when the identity already has a phone; otherwise a banner asks for the mobile number and the OTP verify call passes `socialToken`. When client IDs are not configured, a toast says the provider is not set up yet. |
 
 - Failed validation shakes the card. OTP errors show under the boxes.
 - Success screen → "Continue": login with no name → onboarding setup; `/login` page → `next` path or `/`; gate → the page the user was on.
 - Gate shows "Continue as Guest" (sets guest mode). `/login` shows "Continue as guest" (×) instead, which goes back.
-- Left panel: rotating features, live "Verified listings" count, fixed "0% brokerage" and "4.8★".
+- Left panel: rotating features, live "Verified listings" count, fixed "0% brokerage", App rating from `app/config.stats`.
 
 ### 4.18 Onboarding (`/onboarding`)
 Stages: splash (1.5 s) → intro slides → mobile → OTP → terms (CMS Terms text; all three boxes required) → profile (name ≥ 2, optional email, optional photo) → preferences (GPS detect, city search with free-text option, popular cities, role) → success → Home.

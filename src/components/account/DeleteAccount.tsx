@@ -115,7 +115,7 @@ export function DeleteAccount() {
   const c = counts.data;
   const lose: Array<[string, string, string]> = [
     ['heart', 'Saved properties', `${favorites.size} propert${favorites.size === 1 ? 'y' : 'ies'} you are tracking`],
-    ['inbox', 'Enquiries & visits', c ? `${c.enquiries} enquiries and ${c.visits} scheduled visits will be cancelled` : 'Your enquiries and scheduled visits will be cancelled'],
+    ['inbox', 'Enquiries & visits', c ? `${c.enquiries} enquir${c.enquiries === 1 ? 'y' : 'ies'} and ${c.visits} scheduled visit${c.visits === 1 ? '' : 's'} will be cancelled` : 'Your enquiries and scheduled visits will be cancelled'],
     ['tag', 'Listings', c ? `${c.listings} active listing${c.listings === 1 ? '' : 's'} will be taken down` : 'Active listings will be taken down'],
     ['handshake', 'Deals in progress', 'Active deals are handed to your advisor to close offline'],
     ['file-text', 'Documents', 'Uploaded KYC and property documents are permanently erased'],

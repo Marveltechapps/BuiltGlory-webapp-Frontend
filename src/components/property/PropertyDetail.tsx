@@ -9,13 +9,15 @@ import { BytesPanel, PropCard, categoryIdOf, zBadge } from '../ui/PropCard';
 import { Loading, PageError, PageLoading } from '../ui/StateViews';
 import { useProperty, useSimilarProperties } from '../../hooks/useProperties';
 import { useBack } from '../../hooks/useNavigation';
+import { useBytesStories } from '../../hooks/useContent';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { supportContact, useAppConfig } from '../../context/AppConfigContext';
 import { AddressMap } from '../ui/LiveMap';
 import { amenityIcon, bytesFor, typeByApi, typeLabel } from '../../lib/catalog';
-import { cx, emi, formatINR, timeAgo } from '../../lib/format';
-import { directionsUrl, floorLabel, isVerified, mapsUrl, pricePerSqft, propertyArea, propertyBhk, propertyLocation, propertyPhotos, specRows, unitNumber } from '../../lib/property';
+import { cx, dayMonthYear, emi, formatINR, timeAgo } from '../../lib/format';
+import { advisorInitials, advisorName, advisorRating, advisorTel } from '../../lib/advisor';
+import { activeOffer, directionsUrl, floorLabel, isVerified, mapsUrl, offerPrice, pricePerSqft, propertyArea, propertyBhk, propertyLocation, propertyPhotos, specRows, unitNumber } from '../../lib/property';
 import { shareLink } from '../../lib/share';
 import type { Property } from '../../types/property';
 
@@ -84,6 +86,7 @@ export function PropertyDetail({ id }: { id: string }) {
   const { toast, toastError } = useToast();
   const contact = supportContact(useAppConfig());
   const { data: p, loading, error, reload } = useProperty(id);
+  const stories = useBytesStories();
   const [img, setImg] = useState(0);
   const [lightbox, setLightbox] = useState(false);
 
@@ -102,7 +105,7 @@ export function PropertyDetail({ id }: { id: string }) {
   const up = !!p.isUpcoming;
   const meta = typeByApi(p.type);
   const fullType = meta ? `${meta.label}${meta.sub ? ' ' + meta.sub : ''}` : typeLabel(p.type);
-  const bytes = bytesFor(categoryIdOf(p));
+  const bytes = bytesFor(categoryIdOf(p), stories);
   const highlights = [
     { icon: 'home', label: 'Type', value: fullType },
     { icon: 'bed-double', label: 'Configuration', value: bhk > 0 ? `${bhk} BHK` : '—' },
@@ -120,7 +123,14 @@ export function PropertyDetail({ id }: { id: string }) {
   };
   const openAt = (i: number) => { if (!photos.length) return; setImg(i); setLightbox(true); };
   const share = () => requireAuth(() => { shareLink(p.title).then((r) => { if (r === 'copied') toast('Share link copied', 'link'); }).catch(() => toastError('Could not share this link.')); });
-  const callAdvisor = () => requireAuth(() => { if (contact.telUrl) window.location.href = contact.telUrl; else router.push('/support/call'); });
+  const advisor = p.assignedAdvisor;
+  const advisorRatingLabel = advisorRating(advisor);
+  const callAdvisor = () => requireAuth(() => {
+    const tel = advisorTel(advisor) ?? contact.telUrl;
+    if (tel) window.location.href = tel; else router.push('/support/call');
+  });
+  const offer = activeOffer(p);
+  const dealPrice = offerPrice(p);
   const address = [p.title + (unit ? ` · Flat ${unit}` : ''), propertyLocation(p)].filter(Boolean).join(', ');
 
   return (
@@ -162,6 +172,14 @@ export function PropertyDetail({ id }: { id: string }) {
             </div>
           </div>
           <h1 className="text-[15px] font-normal text-ink-900 mt-2">{address}</h1>
+          {offer && (
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Icon name="tag" size={17} color="#BE123C" />
+              <span className="text-[14px] font-extrabold text-rose-800">{offer.label}</span>
+              {dealPrice && <span className="text-[13.5px] text-ink-900">Now <b>{formatINR(dealPrice)}</b>, was <s>{formatINR(p.price)}</s></span>}
+              <span className="text-[12.5px] text-ink-700">{offer.expiresAt ? `Valid till ${dayMonthYear(offer.expiresAt)} · ` : ''}T&amp;C apply</span>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-[14px]">
             <span className="flex items-center gap-1.5 font-bold text-ink-900"><span className={cx('w-2.5 h-2.5 rounded-full', up ? 'bg-amber-500' : 'bg-rose-600')}></span>{up ? 'Upcoming launch' : `${fullType} for sale`}</span>
             <span className="text-ink-700">Est. EMI: <b className="text-ink-900">₹ {emi(p.price).toLocaleString('en-IN')}/mo</b></span>
@@ -265,9 +283,12 @@ export function PropertyDetail({ id }: { id: string }) {
               <Button variant="outline" className="w-full" icon="git-compare" onClick={() => go('compare')}>Compare</Button>
             </div>
             <div className="flex items-center gap-3 mt-5 pt-4 border-t border-ink-200">
-              <div className="w-11 h-11 rounded-full bg-gradient-to-br from-brand-500 to-brand-700 grid place-items-center text-white text-[13px] font-bold shrink-0">BG</div>
-              <div className="min-w-0 flex-1"><div className="text-[14px] font-bold text-ink-900 truncate">Builtglory Advisor</div><div className="text-[12px] text-ink-700">Assigned after your enquiry</div></div>
-              <button type="button" onClick={callAdvisor} aria-label="Call Builtglory" className="w-10 h-10 rounded-full border border-ink-300 grid place-items-center shrink-0 hover:bg-ink-100 transition"><Icon name="phone" size={17} color="#1259D4" /></button>
+              <div className="w-11 h-11 rounded-full bg-gradient-to-br from-brand-500 to-brand-700 grid place-items-center text-white text-[13px] font-bold shrink-0">{advisorInitials(advisor)}</div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px] font-bold text-ink-900 truncate">{advisorName(advisor) ?? 'Builtglory Advisor'}</div>
+                <div className="text-[12px] text-ink-700">{advisorName(advisor) ? ['Your Builtglory advisor', advisorRatingLabel].filter(Boolean).join(' · ') : 'Assigned after your enquiry'}</div>
+              </div>
+              <button type="button" onClick={callAdvisor} aria-label={advisorName(advisor) ? `Call ${advisorName(advisor)}` : 'Call Builtglory'} className="w-10 h-10 rounded-full border border-ink-300 grid place-items-center shrink-0 hover:bg-ink-100 transition"><Icon name="phone" size={17} color="#1259D4" /></button>
             </div>
           </div>
 

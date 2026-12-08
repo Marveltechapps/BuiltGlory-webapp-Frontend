@@ -1,3 +1,5 @@
+import type { AssignedAdvisor } from './property';
+
 export type VisitStatus = 'scheduled' | 'confirmed' | 'completed' | 'cancelled' | 'missed' | 'rescheduled';
 export type VisitType = 'physical' | 'virtual';
 
@@ -15,7 +17,10 @@ export interface Visit {
   status: VisitStatus;
   rescheduleCount?: number;
   cancelReason?: string;
-  propertySnapshot?: { title?: string; location?: string; price?: number | null };
+  propertySnapshot?: { title?: string; location?: string; price?: number | null; coverPhoto?: string | null };
+  /** `GET /me/visits` only. */
+  sellerDisplayName?: string;
+  assignedAdvisor?: AssignedAdvisor | null;
   createdAt?: string;
 }
 

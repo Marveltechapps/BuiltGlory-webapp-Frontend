@@ -7,12 +7,13 @@ import { Pill, Tag } from '../ui/Tag';
 import { Button } from '../ui/Button';
 import { Card, Empty } from '../ui/Card';
 import { PageWrap, SectionHead } from '../ui/PageWrap';
-import { Wave, gradFor } from '../ui/Photo';
+import { ThumbFill, Wave, gradFor } from '../ui/Photo';
 import { ErrorState, InlineNote, Loading } from '../ui/StateViews';
 import { useMyEnquiries } from '../../hooks/useEnquiries';
 import { useRecordRefresh, useStatusPoll } from '../../lib/realtime';
 import { useSession } from '../../context/SessionContext';
 import { cx, formatINR, shortDate } from '../../lib/format';
+import { nriOf, nriPlanLabel } from '../../lib/nriEnquiry';
 import { ENQ_LAST, ENQ_STEPS, enquiryBadge, enquiryGroup, enquiryNote, enquiryStepIndex } from '../../lib/pipelines';
 
 const TABS = ['All', 'Active', 'Completed', 'Cancelled'];
@@ -41,18 +42,19 @@ export function EnquiriesList() {
               const group = enquiryGroup(r);
               const stage = enquiryStepIndex(r, kyc);
               const step = ENQ_STEPS[stage]!;
+              const nri = nriOf(r);
               const open = (act?: boolean) => router.push(`/enquiries/${r._id}${act ? '?act=1' : ''}`);
               return (
                 <Card key={r._id} onClick={() => open()} className="p-4 flex items-center gap-4 cursor-pointer hover:shadow-md hover:border-brand-300 transition">
-                  <div className={cx('w-20 h-20 rounded-2xl bg-gradient-to-br p-2 shrink-0 relative overflow-hidden group', gradFor(r.propertyId))}><Wave /></div>
+                  <div className={cx('w-20 h-20 rounded-2xl bg-gradient-to-br p-2 shrink-0 relative overflow-hidden group', gradFor(r.propertyId))}><ThumbFill src={r.propertySnapshot?.coverPhoto} /><Wave /></div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2"><h3 className="text-[15px] font-bold text-ink-900 truncate">{r.propertySnapshot?.title ?? 'Property'}</h3><Tag tone={badge.tone}>{badge.label}</Tag></div>
                     <div className="text-[13px] text-ink-500 mt-0.5">{[r.propertySnapshot?.location, r.propertySnapshot?.price ? formatINR(r.propertySnapshot.price) : null].filter(Boolean).join(' · ')}</div>
                     <div className="flex items-center gap-1.5 text-[12px] text-ink-400 mt-1"><Icon name="clock" size={13} />{shortDate(r.submittedAt || r.createdAt)}</div>
-                    <p className="text-[13px] text-ink-600 mt-1.5">{enquiryNote(r, kyc)}</p>
-                    <div className="flex items-center gap-2 mt-2.5">
+                    <p className="text-[13px] text-ink-600 mt-1.5">{nri && `NRI · ${nriPlanLabel(nri.plan)} · `}{enquiryNote(r, kyc)}</p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2.5">
                       <div className="flex gap-1">{ENQ_STEPS.map((_, i) => <span key={i} className={cx('h-1.5 w-4 rounded-full', i < stage || (group === 'completed') ? 'bg-emerald-500' : i === stage && group === 'active' ? 'bg-brand-600' : 'bg-ink-200')}></span>)}</div>
-                      <span className="text-[11.5px] font-semibold text-ink-500">Step {Math.min(stage + 1, ENQ_STEPS.length)} of {ENQ_STEPS.length}</span>
+                      <span className="text-[11.5px] font-semibold text-ink-500 whitespace-nowrap">Step {Math.min(stage + 1, ENQ_STEPS.length)} of {ENQ_STEPS.length}</span>
                     </div>
                   </div>
                   <div className="hidden sm:flex flex-col items-end gap-2 shrink-0" onClick={(ev) => ev.stopPropagation()}>

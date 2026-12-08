@@ -1,5 +1,5 @@
 import { apiGet, apiList, apiSend } from './api';
-import type { BuyEnquiry, CreateEnquiryPayload, CustomerDeal } from '../types/enquiry';
+import type { BuyEnquiry, CreateEnquiryPayload, CustomerDeal, NriPlan } from '../types/enquiry';
 
 /** POST /buy-enquiries */
 export function createEnquiry(payload: CreateEnquiryPayload) {
@@ -19,6 +19,11 @@ export function getEnquiry(enquiryId: string, signal?: AbortSignal) {
 /** GET /me/deals — buyer and seller deals with server-side progress. One page per call. */
 export function listMyDeals(query: { page?: number; limit?: number } = {}, signal?: AbortSignal) {
   return apiList<CustomerDeal>('/me/deals', { limit: 20, ...query }, signal);
+}
+
+/** PATCH /me/buy-enquiries/:enquiryId/nri — switch the NRI plan; omitted fields keep their stored values. */
+export function updateEnquiryNri(enquiryId: string, body: { plan?: NriPlan; country?: string; services?: string[] }) {
+  return apiSend<BuyEnquiry>('PATCH', `/me/buy-enquiries/${encodeURIComponent(enquiryId)}/nri`, body);
 }
 
 /** PATCH /me/buy-enquiries/:enquiryId/cancel */

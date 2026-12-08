@@ -3,7 +3,7 @@
 import { useEffect, useState, type ChangeEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '../ui/Icon';
-import { LogoMark } from '../ui/LogoMark';
+import { BrandLogo } from '../ui/LogoMark';
 import { OtpBoxes, emptyOtp } from '../ui/OtpBoxes';
 import { LegalModal } from '../legal/LegalModal';
 import type { LegalDocName } from '../legal/LegalBody';
@@ -15,12 +15,14 @@ import { useBack } from '../../hooks/useNavigation';
 import { useListingTotal } from '../../hooks/useProperties';
 import { forgotPassword, loginWithPassword, resetPassword, sendCustomerOtp, setPassword, verifyCustomerOtp } from '../../services/authService';
 import { updateMe } from '../../services/userService';
-import { errorMessage } from '../../services/api';
+import { ApiError, errorMessage } from '../../services/api';
 import { setTokens } from '../../lib/authStorage';
+import { isSocialPhoneRequired, isSocialSession } from '../../lib/socialAuth';
+import { SocialSignIn } from './SocialSignIn';
 import { AUTH_FEATURES } from '../../lib/catalog';
 import { cx, digits, firstName } from '../../lib/format';
 import { stockUrl } from '../../lib/stock';
-import type { AuthSession, CustomerRole, UserType } from '../../types/user';
+import type { AuthSession, CustomerRole, SocialLoginResult, SocialPhoneRequired, UserType } from '../../types/user';
 
 interface AuthFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> {
   label: string;
@@ -99,6 +101,7 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
   const [requestId, setRequestId] = useState<string | null>(null);
   const [expires, setExpires] = useState(300);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [social, setSocial] = useState<SocialPhoneRequired | null>(null);
   const [needsProfile, setNeedsProfile] = useState(false);
   const [timer, setTimer] = useTimer(30, step === 'otp');
   const [shake, setShake] = useState(0);
@@ -112,7 +115,7 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
     setErr((o) => ({ ...o, [k]: undefined }));
   };
   const check = (e: Partial<Record<keyof Form, string>>) => { if (Object.keys(e).length) { setErr(e); setShake((s) => s + 1); return false; } return true; };
-  const switchMode = (m: Mode) => { setMode(m); setStep('form'); setErr({}); setOtp(emptyOtp()); setOtpError(null); setShow(false); };
+  const switchMode = (m: Mode) => { setMode(m); setStep('form'); setSocial(null); setErr({}); setOtp(emptyOtp()); setOtpError(null); setShow(false); };
   const otpTarget = digits(mode === 'signup' ? f.phone : f.id);
 
   const sendOtp = async (field: keyof Form) => {
@@ -241,27 +244,49 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
     })();
   };
 
-  const social = (name: string) => toast(`${name} sign-in isn't available yet — continue with your mobile number`, 'info');
+  const onSocial = (r: SocialLoginResult) => {
+    if (isSocialPhoneRequired(r)) {
+      setSocial(r);
+      setMode('login');
+      setMethod('otp');
+      setStep('form');
+      setErr({});
+      return;
+    }
+    if (!isSocialSession(r)) return;
+    setTokens(r.accessToken, r.refreshToken);
+    setNeedsProfile(!r.user?.name);
+    setSession(r);
+    setStep('success');
+  };
 
   const verify = async () => {
     if (mode === 'forgot') { setOtpError(null); setStep('reset'); return; }
     setLoading(true);
     setOtpError(null);
     try {
-      const s = await verifyCustomerOtp(otpTarget, otp.join(''), requestId);
+      const s = await verifyCustomerOtp(otpTarget, otp.join(''), requestId, mode === 'login' ? social?.socialToken : null);
       setTokens(s.accessToken, s.refreshToken);
       if (mode === 'signup') {
         await updateMe({ name: f.name.trim(), email: f.email.trim(), ...(ROLE_MAP[f.role] ?? ROLE_MAP.Buyer!) });
         await setPassword(f.password);
       }
+      const linked = mode === 'login' && Boolean(social);
+      setSocial(null);
       setNeedsProfile(mode !== 'signup' && !s.user?.name);
       setSession(s);
-      if (mode !== 'signup' && !s.user?.hasPassword) {
+      if (mode !== 'signup' && !linked && !s.user?.hasPassword) {
         setStep('create');
         return;
       }
       setStep('success');
     } catch (e) {
+      if (social && e instanceof ApiError && e.status === 401 && /google|apple/i.test(e.message)) {
+        setSocial(null);
+        setStep('form');
+        toastError(e.message);
+        return;
+      }
       setOtpError(errorMessage(e, 'Invalid code. Please try again.'));
       setShake((x) => x + 1);
     } finally {
@@ -350,8 +375,16 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
       </div>
       {mode === 'login' ? (
         <div className="space-y-4">
-          <div className="flex gap-2">{([['password', 'Password'], ['otp', 'OTP']] as const).map(([m, l]) => <button type="button" key={m} onClick={() => { setMethod(m); setErr({}); }} className={cx('h-8 px-3.5 rounded-full text-[12.5px] font-bold border transition', method === m ? 'bg-brand-50 border-brand-200 text-brand-700' : 'border-ink-200 text-ink-500 hover:border-ink-300')}>{l}</button>)}</div>
-          {method === 'password' ? (
+          {social ? (
+            <div className="p-3.5 rounded-xl bg-brand-50 border border-brand-100 flex items-start gap-3">
+              <Icon name={social.profile.provider === 'apple' ? 'apple' : 'chrome'} size={18} color="#1A6FFF" className="mt-0.5 shrink-0" />
+              <div className="flex-1 min-w-0 text-[13px] text-ink-700">
+                <b className="text-ink-900">Signed in with {social.profile.providerLabel}{social.profile.email ? ` as ${social.profile.email}` : ''}.</b> Verify your mobile number to finish — it&apos;s how we reach you about visits and deals.
+              </div>
+              <button type="button" aria-label="Cancel" onClick={() => setSocial(null)} className="text-ink-400 hover:text-ink-700"><Icon name="x" size={15} /></button>
+            </div>
+          ) : <div className="flex gap-2">{([['password', 'Password'], ['otp', 'OTP']] as const).map(([m, l]) => <button type="button" key={m} onClick={() => { setMethod(m); setErr({}); }} className={cx('h-8 px-3.5 rounded-full text-[12.5px] font-bold border transition', method === m ? 'bg-brand-50 border-brand-200 text-brand-700' : 'border-ink-200 text-ink-500 hover:border-ink-300')}>{l}</button>)}</div>}
+          {method === 'password' && !social ? (
             <>
               <AuthField label="Phone or email" icon="user" value={f.id} onChange={set('id')} placeholder="98840 12345 or you@example.com" error={err.id} />
               <AuthField label="Password" icon="lock" type={show ? 'text' : 'password'} value={f.password} onChange={set('password')} onKeyDown={(e) => e.key === 'Enter' && submitLogin()} placeholder="Enter your password" error={err.password} suffix={eye}
@@ -380,12 +413,10 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
           <div className="pt-1"><PrimaryBtn loading={loading} onClick={submitSignup}>Create account<Icon name="arrow-right" size={17} color="#fff" /></PrimaryBtn></div>
         </div>
       )}
-      <div className="flex items-center gap-3 my-5"><div className="flex-1 h-px bg-ink-200"></div><span className="text-[12px] font-medium text-ink-400">or continue with</span><div className="flex-1 h-px bg-ink-200"></div></div>
-      <div className="grid grid-cols-2 gap-3">
-        {([['chrome', 'Google'], ['apple', 'Apple']] as const).map(([ic, n]) => (
-          <button type="button" key={n} onClick={() => social(n)} className="h-11 rounded-xl border border-ink-200 bg-white text-[14px] font-semibold text-ink-800 flex items-center justify-center gap-2 hover:border-ink-300 hover:bg-ink-50 hover:-translate-y-0.5 transition-all duration-200"><Icon name={ic} size={17} />{n}</button>
-        ))}
-      </div>
+      {!social && <>
+        <div className="flex items-center gap-3 my-5"><div className="flex-1 h-px bg-ink-200"></div><span className="text-[12px] font-medium text-ink-400">or continue with</span><div className="flex-1 h-px bg-ink-200"></div></div>
+        <SocialSignIn onResult={onSocial} />
+      </>}
       <p className="text-center text-[13.5px] text-ink-500 mt-6">{mode === 'login' ? 'New to Builtglory? ' : 'Already have an account? '}<button type="button" onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')} className="font-bold text-brand-600 hover:underline">{mode === 'login' ? 'Create an account' : 'Log in'}</button></p>
       {gated && <button type="button" onClick={enterGuest} className="group w-full mt-4 h-11 rounded-xl bg-ink-50 hover:bg-ink-100 text-[13.5px] font-semibold text-ink-600 hover:text-ink-900 transition flex items-center justify-center gap-2"><Icon name="user-round" size={16} />Continue as Guest<Icon name="arrow-right" size={15} className="transition-transform group-hover:translate-x-0.5" /></button>}
     </>
@@ -402,7 +433,7 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
         <div className="absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full opacity-40 blur-3xl" style={{ background: '#1A6FFF', animation: 'floatA 14s ease-in-out infinite' }}></div>
         <div className="absolute -bottom-32 -right-20 w-[480px] h-[480px] rounded-full opacity-30 blur-3xl" style={{ background: '#38BDF8', animation: 'floatB 18s ease-in-out infinite' }}></div>
         <div className="absolute inset-0 opacity-[.07]" style={{ backgroundImage: 'linear-gradient(#fff 1px,transparent 1px),linear-gradient(90deg,#fff 1px,transparent 1px)', backgroundSize: '44px 44px' }}></div>
-        <div className="relative flex items-center gap-3"><LogoMark className="w-11 h-11 rounded-2xl ring-1 ring-white/25" /><span className="text-[20px] font-extrabold tracking-tight">Builtglory</span></div>
+        <div className="relative flex items-center"><div className="bg-white rounded-xl px-3 py-2 shadow-lg"><BrandLogo className="h-9 w-auto" /></div></div>
         <div className="relative max-w-md">
           <h2 className="text-[42px] xl:text-[48px] font-extrabold tracking-tight leading-[1.05]" style={{ textWrap: 'balance' }}>Verified homes.<br /><span className="text-sky-300">Zero brokerage.</span></h2>
           <p className="text-white/70 text-[15.5px] mt-4 leading-relaxed">Buy, sell and close your property deal in one transparent place, backed by legal checks at every step.</p>
@@ -418,7 +449,7 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
       </aside>
       <main className="flex flex-col min-h-full">
         <div className="flex items-center justify-between px-6 sm:px-10 h-16 shrink-0">
-          <div className="flex items-center gap-2.5 lg:invisible"><LogoMark className="w-9 h-9 rounded-xl" /><span className="text-[17px] font-extrabold tracking-tight text-ink-900">Builtglory</span></div>
+          <div className="flex items-center lg:invisible"><BrandLogo className="h-9 w-auto" /></div>
           {step !== 'success' && !gated && <button type="button" onClick={back} className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-500 hover:text-ink-900 transition"><Icon name="x" size={16} />Continue as guest</button>}
         </div>
         <div className="flex-1 grid place-items-center px-6 sm:px-10 py-8">

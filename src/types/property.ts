@@ -49,6 +49,28 @@ export interface NearbyPlace {
   distance?: string;
 }
 
+/** Customer-facing advisor card on property, enquiry and visit responses. */
+export interface AssignedAdvisor {
+  name: string | null;
+  phone: string | null;
+  rating: number | null;
+  ratingCount?: number;
+}
+
+export type VerificationCheckStatus = 'pending' | 'passed' | 'failed';
+export interface VerificationCheck { status?: VerificationCheckStatus; notes?: string | null; checkedAt?: string }
+
+export interface PropertyVerification {
+  isVerified?: boolean;
+  verifiedAt?: string | null;
+  title?: VerificationCheck;
+  legal?: VerificationCheck;
+  site?: VerificationCheck;
+}
+
+/** Listing offer; the public API returns null once it has expired. */
+export interface PropertyOffer { label: string; price?: number; expiresAt?: string }
+
 export interface Property {
   _id: string;
   id?: string;
@@ -70,6 +92,12 @@ export interface Property {
   highlights?: string[];
   metrics?: { savedCount?: number; views?: number; enquiries?: number; visits?: number; compareCount?: number };
   savedByUsers?: string[];
+  isVerified?: boolean;
+  verification?: PropertyVerification;
+  offer?: PropertyOffer | null;
+  rating?: { average?: number | null; count?: number } | null;
+  /** Only on `GET /properties/:id`. */
+  assignedAdvisor?: AssignedAdvisor | null;
   launchDate?: string;
   possessionDate?: string;
   soldAt?: string;

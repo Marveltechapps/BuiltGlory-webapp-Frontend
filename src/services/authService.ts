@@ -1,6 +1,6 @@
 import { apiSend } from './api';
 import { getDeviceId, getRefreshToken } from '../lib/authStorage';
-import type { AuthSession, OtpSendResult, PhoneVerifiedResult } from '../types/user';
+import type { AuthSession, OtpSendResult, PhoneVerifiedResult, SocialLoginResult } from '../types/user';
 
 type OtpPurpose = 'login' | 'change_phone';
 
@@ -9,9 +9,19 @@ export function sendCustomerOtp(phone: string, purpose: OtpPurpose = 'login') {
   return apiSend<OtpSendResult>('POST', '/auth/customer/otp/send', { countryCode: '+91', phone, deviceId: getDeviceId(), purpose });
 }
 
-/** POST /auth/customer/otp/verify — 6-digit OTP. Login returns a session; change_phone returns `{ verified }`. */
-export function verifyCustomerOtp(phone: string, otp: string, requestId?: string | null) {
-  return apiSend<AuthSession>('POST', '/auth/customer/otp/verify', { countryCode: '+91', phone, otp, requestId: requestId ?? null, purpose: 'login' });
+/** POST /auth/customer/otp/verify — 6-digit OTP. `socialToken` finishes a Google / Apple sign-in by linking it to this phone. */
+export function verifyCustomerOtp(phone: string, otp: string, requestId?: string | null, socialToken?: string | null) {
+  return apiSend<AuthSession>('POST', '/auth/customer/otp/verify', { countryCode: '+91', phone, otp, requestId: requestId ?? null, purpose: 'login', ...(socialToken ? { socialToken } : {}) });
+}
+
+/** POST /auth/customer/oauth/google — Google ID token plus the nonce it was minted with. */
+export function loginWithGoogle(idToken: string, nonce: string) {
+  return apiSend<SocialLoginResult>('POST', '/auth/customer/oauth/google', { idToken, nonce });
+}
+
+/** POST /auth/customer/oauth/apple — Apple identity token; `name` is only present on the first authorization. */
+export function loginWithApple(identityToken: string, nonce: string, name?: { firstName?: string; lastName?: string }) {
+  return apiSend<SocialLoginResult>('POST', '/auth/customer/oauth/apple', { identityToken, nonce, ...(name ? { name } : {}) });
 }
 
 export function verifyPhoneChangeOtp(phone: string, otp: string, requestId?: string | null) {

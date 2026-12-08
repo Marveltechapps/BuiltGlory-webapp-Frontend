@@ -17,7 +17,7 @@ import { useToast } from '../../context/ToastContext';
 import { getProperty, listProperties } from '../../services/propertyService';
 import { requestNriMaintenance } from '../../services/supportService';
 import { errorMessage } from '../../services/api';
-import { NRI_COUNTRIES, NRI_SERVICES } from '../../lib/catalog';
+import { DEFAULT_NRI_SERVICES, NRI_COUNTRIES, NRI_SERVICES } from '../../lib/catalog';
 import { cx, formatINR } from '../../lib/format';
 import { propertyLocality, propertyLocation, propertyPhotos } from '../../lib/property';
 import type { Property } from '../../types/property';
@@ -34,7 +34,6 @@ const NEXT: Array<[string, string]> = [
   ['Key handover & condition report', 'Photos and video of every room'],
   ['Maintenance starts', 'Monthly report in your app'],
 ];
-const DEFAULT_SERVICES = NRI_SERVICES.map((s) => s[1]).filter((s) => s !== 'Tenant search & rent collection');
 
 function Opt({ on, onClick, children, className = '' }: { on: boolean; onClick: () => void; children: ReactNode; className?: string }) {
   return (
@@ -56,7 +55,7 @@ export function NriMaintenance({ propertyId }: { propertyId?: string }) {
     return picked && !list.items.some((x) => x._id === picked._id) ? [picked, ...list.items] : list.items;
   }, [propertyId ?? '']);
   const [pid, setPid] = useState<string | null>(propertyId ?? null);
-  const [svc, setSvc] = useState<Set<string>>(new Set(DEFAULT_SERVICES));
+  const [svc, setSvc] = useState<Set<string>>(new Set(DEFAULT_NRI_SERVICES));
   const [name, setName] = useState(user?.name ?? '');
   const [country, setCountry] = useState('UAE');
   const [phone, setPhone] = useState('');
