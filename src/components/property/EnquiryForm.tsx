@@ -119,12 +119,7 @@ export function EnquiryForm({ propertyId, nri: nriParam }: { propertyId: string;
     if (!nriReady) { setFormError('Choose Buy only or Buy + Builtglory Maintenance to continue.'); submitLock.current = false; return; }
     setSubmitting(true);
     try {
-      const nameChanged = name.trim() !== (user?.name ?? '');
-      const emailChanged = email.trim() !== (user?.email ?? '') && email.trim() !== '';
-      if (nameChanged || emailChanged) {
-        const updated = await updateMe({ ...(nameChanged ? { name: name.trim() } : {}), ...(emailChanged ? { email: email.trim() } : {}) });
-        setUser(updated);
-      }
+      if (name.trim() !== (user?.name ?? '')) setUser(await updateMe({ name: name.trim() }));
       const enquiry = await createEnquiry({
         propertyId: p._id,
         enquiryTypes: [`Interest: ${intent}`, `Budget: ${budget}`, `Planning to buy: ${timeline}`],
@@ -133,6 +128,7 @@ export function EnquiryForm({ propertyId, nri: nriParam }: { propertyId: string;
         interestType: INTERESTS.find(([l]) => l === intent)?.[1] ?? 'more_details',
         preferredVisitTime: null,
         additionalMessage: msg.trim() || null,
+        contactEmail: email.trim() || null,
       });
       setNriMode(asNri);
       setDone(enquiry);

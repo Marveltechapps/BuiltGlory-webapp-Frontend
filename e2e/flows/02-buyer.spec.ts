@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { adminToken, api, completeKyc, inDays, listProperty, newCustomer, ok, signInWeb, stack, watchPage, type Customer } from './stack';
+import { adminToken, api, inDays, listProperty, newCustomer, ok, signInWeb, stack, watchPage, type Customer } from './stack';
 
 const SLOT = /^\d{1,2}:\d{2}/;
 

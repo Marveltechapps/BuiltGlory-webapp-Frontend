@@ -9,6 +9,7 @@ import { HeroVideo } from '../ui/HeroVideo';
 import { OrganicPitch } from '../property/OrganicPitch';
 import { Loading, ErrorState } from '../ui/StateViews';
 import { useProperties } from '../../hooks/useProperties';
+import { useCatalogRefresh } from '../../lib/realtime';
 import { useContent } from '../../hooks/useContent';
 import { useSession } from '../../context/SessionContext';
 import { PROPERTY_TYPES, buyTypeHref, designImg, typeLabel } from '../../lib/catalog';
@@ -216,6 +217,11 @@ export function Dashboard() {
   const featuredQ = useProperties({ featured: true, upcoming: false, limit: 4 });
   const upcomingQ = useProperties({ upcoming: true, limit: 12 });
   const banners = useContent('banner');
+  useCatalogRefresh(() => {
+    query.reload();
+    featuredQ.reload();
+    upcomingQ.reload();
+  });
   const items = query.data?.items ?? [];
   // For-sale listings first, upcoming launches after them (design order).
   const all = [...items.filter((p) => !p.isUpcoming), ...items.filter((p) => p.isUpcoming)];

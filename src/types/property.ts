@@ -22,6 +22,7 @@ export interface PropertyMedia {
   coverPhoto?: string;
   videoUrl?: string;
   droneImageUrl?: string;
+  droneVideoUrl?: string;
   tour3dUrl?: string;
   floorPlanUrl?: string;
 }

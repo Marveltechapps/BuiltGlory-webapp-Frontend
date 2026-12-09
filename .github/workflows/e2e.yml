@@ -1,0 +1,63 @@
+name: Webapp E2E
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: BG-Webapp
+      # The flows/qa projects start ../BG-Service/scripts/e2e-stack.mjs (API :5101, in-memory MongoDB, Redis DB 14)
+      # and the dashboard from ../BG-Dashboard-Frontend on :5184. BG_SERVICE_TOKEN must read both repositories.
+      - uses: actions/checkout@v4
+        with:
+          repository: Marveltechapps/BuiltGlory-Service
+          token: ${{ secrets.BG_SERVICE_TOKEN }}
+          path: BG-Service
+      - uses: actions/checkout@v4
+        with:
+          repository: Marveltechapps/BuiltGlory-Dashboard
+          token: ${{ secrets.BG_SERVICE_TOKEN }}
+          path: BG-Dashboard-Frontend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            BG-Webapp/package-lock.json
+            BG-Service/package-lock.json
+            BG-Dashboard-Frontend/package-lock.json
+      - name: redis-cli (the specs read log-mode OTPs from Redis)
+        run: sudo apt-get update && sudo apt-get install -y redis-tools
+      - run: npm ci
+        working-directory: BG-Service
+      - run: npm ci
+        working-directory: BG-Dashboard-Frontend
+      - run: npm ci
+        working-directory: BG-Webapp
+      - run: npm run typecheck
+        working-directory: BG-Webapp
+      - run: npm run lint
+        working-directory: BG-Webapp
+      - name: Google Chrome (projects use channel 'chrome')
+        run: npx playwright install --with-deps chrome
+        working-directory: BG-Webapp
+      - run: npm run e2e:flows
+        working-directory: BG-Webapp
+      - run: npm run e2e:qa
+        working-directory: BG-Webapp
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: webapp-playwright-results
+          path: BG-Webapp/test-results
+          retention-days: 7

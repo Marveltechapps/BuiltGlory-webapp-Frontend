@@ -1,13 +1,16 @@
-import type { InputHTMLAttributes, ReactNode } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
-export function FieldRow({ label, children, hint, required, error }: { label: string; children: ReactNode; hint?: string; required?: boolean; error?: string | null }) {
+/** `group` is for rows of option buttons: a <label> would name, and forward clicks to, only the first button. */
+export function FieldRow({ label, children, hint, required, error, group }: { label: string; children: ReactNode; hint?: string; required?: boolean; error?: string | null; group?: boolean }) {
+  const labelId = useId();
+  const Wrapper = group ? 'div' : 'label';
   return (
-    <label className="block">
-      <div className="mb-1.5 text-[13px] font-semibold text-ink-700">{label}{required && <span className="text-rose-500"> *</span>}</div>
+    <Wrapper className="block" {...(group ? { role: 'group', 'aria-labelledby': labelId } : {})}>
+      <div id={labelId} className="mb-1.5 text-[13px] font-semibold text-ink-700">{label}{required && <span className="text-rose-500"> *</span>}</div>
       {children}
       {error ? <div className="mt-1 text-[11.5px] font-medium text-rose-600">{error}</div> : hint && <div className="mt-1 text-[11.5px] text-ink-400">{hint}</div>}
-    </label>
+    </Wrapper>
   );
 }
 

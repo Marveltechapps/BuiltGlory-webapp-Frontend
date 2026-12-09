@@ -429,7 +429,7 @@ export function SellWizard({ draftId: resumeId, initialType }: { draftId?: strin
                   </div>
                 </FieldRow>}
                 {kind === 'home' && <>
-                  <FieldRow label="BHK Configuration" required><PillRow options={BHKS} value={f.bhk} onPick={(v) => setF((o) => ({ ...o, bhk: v }))} /></FieldRow>
+                  <FieldRow group label="BHK Configuration" required><PillRow options={BHKS} value={f.bhk} onPick={(v) => setF((o) => ({ ...o, bhk: v }))} /></FieldRow>
                   <div className="grid sm:grid-cols-2 gap-4">
                     <FieldRow label="Built-up Area (sqft)" required hint={`At least ${AREA_MIN} sqft`}><TextInput icon="ruler" suffix="sqft" inputMode="numeric" value={f.builtup} onChange={set('builtup')} placeholder="e.g. 1200" /></FieldRow>
                     <FieldRow label="Carpet Area (sqft)" hint="Usable floor area (optional)"><TextInput icon="scan" suffix="sqft" inputMode="numeric" value={f.carpet} onChange={set('carpet')} placeholder="Enter carpet area" /></FieldRow>
@@ -438,11 +438,11 @@ export function SellWizard({ draftId: resumeId, initialType }: { draftId?: strin
                     <div className="grid grid-cols-2 gap-3"><TextInput icon="building-2" inputMode="numeric" value={f.floor} onChange={set('floor')} placeholder="Your floor" /><TextInput icon="layers" inputMode="numeric" value={f.totalFloors} onChange={set('totalFloors')} placeholder="Total floors" /></div>
                   </FieldRow>
                   <FieldRow label="Flat / Unit Number" hint="Optional"><TextInput icon="hash" value={f.unit} onChange={set('unit')} placeholder="e.g. A-204, Tower B" /></FieldRow>
-                  <FieldRow label="Property Age"><PillRow options={AGES} value={f.age} onPick={(v) => setF((o) => ({ ...o, age: v }))} /></FieldRow>
+                  <FieldRow group label="Property Age"><PillRow options={AGES} value={f.age} onPick={(v) => setF((o) => ({ ...o, age: v }))} /></FieldRow>
                 </>}
                 {kind === 'plot' && <FieldRow label="Plot Area (sqft)" required hint={`At least ${AREA_MIN} sqft`}><TextInput icon="ruler" suffix="sqft" inputMode="numeric" value={f.plotArea} onChange={set('plotArea')} placeholder="e.g. 2400" /></FieldRow>}
                 {kind === 'commercial' && <>
-                  <FieldRow label="Suitable For"><PillRow options={SUBTYPES.commercial ?? []} value={f.suitableFor} onPick={(v) => setF((o) => ({ ...o, suitableFor: v }))} /></FieldRow>
+                  <FieldRow group label="Suitable For"><PillRow options={SUBTYPES.commercial ?? []} value={f.suitableFor} onPick={(v) => setF((o) => ({ ...o, suitableFor: v }))} /></FieldRow>
                   <div className="grid sm:grid-cols-2 gap-4">
                     <FieldRow label="Built-up Area (sqft)" required hint={`At least ${AREA_MIN} sqft, or a plot area`}><TextInput icon="ruler" suffix="sqft" inputMode="numeric" value={f.builtup} onChange={set('builtup')} placeholder="e.g. 2000" /></FieldRow>
                     <FieldRow label="Plot Area (sqft)" hint="If the listing is land-led"><TextInput icon="map" suffix="sqft" inputMode="numeric" value={f.plotArea} onChange={set('plotArea')} placeholder="Optional" /></FieldRow>
@@ -453,7 +453,7 @@ export function SellWizard({ draftId: resumeId, initialType }: { draftId?: strin
                   <FieldRow label="Share Percentage" required hint="Between 0.01 and 100"><TextInput icon="pie-chart" suffix="%" inputMode="decimal" value={f.share} onChange={set('share')} placeholder="e.g. 10" /></FieldRow>
                   <FieldRow label="Total Property Value (₹)" required hint={`At least ₹${PRICE_MIN.toLocaleString('en-IN')}`}><TextInput icon="indian-rupee" prefix="₹" inputMode="numeric" value={f.totalValue} onChange={set('totalValue')} placeholder="e.g. 8500000" /></FieldRow>
                 </>}
-                {kind === 'interior' && <FieldRow label="Scope of Work" required hint="What the interior project covers"><PillRow options={SUBTYPES.interior ?? []} value={f.scope} onPick={(v) => setF((o) => ({ ...o, scope: v }))} /></FieldRow>}
+                {kind === 'interior' && <FieldRow group label="Scope of Work" required hint="What the interior project covers"><PillRow options={SUBTYPES.interior ?? []} value={f.scope} onPick={(v) => setF((o) => ({ ...o, scope: v }))} /></FieldRow>}
               </div>
             </div>)}
 
@@ -488,22 +488,22 @@ export function SellWizard({ draftId: resumeId, initialType }: { draftId?: strin
               <p className="text-[13px] text-ink-500 mb-5">The specifics buyers care about.</p>
               <div className="space-y-4">
                 {kind === 'interior' && <p className="text-[13.5px] text-ink-500">Interior projects do not need ownership, facing or parking. Continue when the scope on the previous step looks right.</p>}
-                {(kind === 'home' || kind === 'plot' || kind === 'commercial') && <FieldRow label="Facing Direction">
+                {(kind === 'home' || kind === 'plot' || kind === 'commercial') && <FieldRow group label="Facing Direction">
                   <div className="grid grid-cols-4 gap-2.5">{FACINGS.map((d) => (
                     <button type="button" key={d} onClick={() => setF((o) => ({ ...o, facing: d }))} className={cx('h-11 rounded-xl border text-[13.5px] font-semibold transition', f.facing === d ? 'border-brand-600 bg-brand-50 text-brand-700 ring-2 ring-brand-100' : 'border-ink-200 text-ink-700 hover:border-brand-300')}>{d}</button>))}
                   </div>
                 </FieldRow>}
-                {kind !== 'interior' && <FieldRow label="Ownership Type" required>
+                {kind !== 'interior' && <FieldRow group label="Ownership Type" required>
                   <div className="grid grid-cols-2 gap-2.5">{OWNERSHIPS.map((d) => (
                     <button type="button" key={d} onClick={() => setF((o) => ({ ...o, ownership: d }))} className={cx('h-12 rounded-xl border text-[13.5px] font-semibold transition', f.ownership === d ? 'border-brand-600 bg-brand-50 text-brand-700 ring-2 ring-brand-100' : 'border-ink-200 text-ink-700 hover:border-brand-300')}>{d}</button>))}
                   </div>
                 </FieldRow>}
                 {kind === 'plot' && <>
                   <FieldRow label="Road Width (ft)"><TextInput icon="ruler" suffix="ft" inputMode="numeric" value={f.roadWidth} onChange={set('roadWidth')} placeholder="e.g. 30" /></FieldRow>
-                  <FieldRow label="Approval Type"><PillRow options={['CMDA', 'DTCP', 'BDA', 'Panchayat', 'Other']} value={f.approval} onPick={(v) => setF((o) => ({ ...o, approval: v }))} /></FieldRow>
+                  <FieldRow group label="Approval Type"><PillRow options={['CMDA', 'DTCP', 'BDA', 'Panchayat', 'Other']} value={f.approval} onPick={(v) => setF((o) => ({ ...o, approval: v }))} /></FieldRow>
                 </>}
                 {kind === 'home' && <>
-                  <FieldRow label="Furnishing Status">
+                  <FieldRow group label="Furnishing Status">
                     <div className="grid grid-cols-3 gap-2.5">{FURNISHINGS.map((d) => (
                       <button type="button" key={d} onClick={() => setF((o) => ({ ...o, furnishing: d }))} className={cx('h-11 rounded-xl border text-[13px] font-semibold transition', f.furnishing === d ? 'border-brand-600 bg-brand-50 text-brand-700 ring-2 ring-brand-100' : 'border-ink-200 text-ink-700 hover:border-brand-300')}>{d}</button>))}
                     </div>
@@ -511,7 +511,7 @@ export function SellWizard({ draftId: resumeId, initialType }: { draftId?: strin
                   {furnished && <FieldRow label="Furnishing Details" required hint="Required when the home is not unfurnished"><TextInput icon="sofa" value={f.furnishDetails} onChange={set('furnishDetails')} placeholder="e.g. Modular kitchen, wardrobes, ACs" /></FieldRow>}
                 </>}
                 {(kind === 'home' || kind === 'commercial') && <>
-                  <FieldRow label="Parking Spaces">
+                  <FieldRow group label="Parking Spaces">
                     <div className="inline-flex items-center gap-4 rounded-xl border border-ink-200 px-4 h-12">
                       <button type="button" aria-label="Fewer parking spaces" onClick={() => setF((o) => ({ ...o, parking: Math.max(0, o.parking - 1) }))} className="w-8 h-8 rounded-lg bg-ink-100 grid place-items-center hover:bg-ink-200"><Icon name="minus" size={16} color="#334155" /></button>
                       <span className="text-[16px] font-extrabold text-ink-900 w-6 text-center">{f.parking}</span>
@@ -519,7 +519,7 @@ export function SellWizard({ draftId: resumeId, initialType }: { draftId?: strin
                     </div>
                   </FieldRow>
                   {f.parking > 0 && (
-                    <FieldRow label="Parking Type" required>
+                    <FieldRow group label="Parking Type" required>
                       <div className="grid grid-cols-3 gap-2.5">{PARKING_TYPES.map((d) => (
                         <button type="button" key={d} onClick={() => setF((o) => ({ ...o, parkingType: d }))} className={cx('h-11 rounded-xl border text-[13.5px] font-semibold transition', f.parkingType === d ? 'border-brand-600 bg-brand-50 text-brand-700 ring-2 ring-brand-100' : 'border-ink-200 text-ink-700 hover:border-brand-300')}>{d}</button>
                       ))}</div>

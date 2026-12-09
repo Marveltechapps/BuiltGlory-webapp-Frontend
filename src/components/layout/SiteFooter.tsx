@@ -3,10 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { BrandLogo } from '../ui/LogoMark';
 import { cx } from '../../lib/format';
-import { PROPERTY_TYPES, TRENDING } from '../../lib/catalog';
+import { PROPERTY_TYPES } from '../../lib/catalog';
 
 const COLUMNS: Array<[string, Array<[string, string]>]> = [
-  ['Popular localities', TRENDING.map((l): [string, string] => [`Homes in ${l}`, `/browse?search=${encodeURIComponent(l)}`])],
   ['Property types', PROPERTY_TYPES.filter((t) => t.id !== 'nri' && t.id !== 'senior').map((t): [string, string] => [`${t.label}${t.sub ? ' ' + t.sub : ''}`, `/browse?type=${t.id}`])],
   ['Services', [['NRI Services', '/browse?nri=1'], ['Organic homes', '/organic'], ['Senior-friendly homes', '/browse?type=senior'], ['Sell your property', '/sell'], ['Help & FAQs', '/help'], ['Customer support', '/support']]],
   ['Builtglory', [['About', '/about'], ['Privacy & data', '/settings/privacy'], ['Terms of Service', '/legal?doc=Terms%20of%20Service'], ['Privacy Policy', '/legal?doc=Privacy%20Policy']]],
@@ -18,7 +17,7 @@ export function SiteFooter() {
   return (
     <footer className="border-t border-ink-200 bg-white mt-16">
       <div className="mx-auto w-full max-w-[1280px] px-6 lg:px-10 py-10">
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
           {COLUMNS.map(([h, links]) => (
             <div key={h}>
               <h3 className="text-[14px] font-bold text-ink-900 mb-3">{h}</h3>

@@ -82,4 +82,6 @@ export interface CreateEnquiryPayload {
   preferredVisitDate?: string | null;
   preferredVisitTimeSlot?: string | null;
   additionalMessage?: string | null;
+  /** Contact email for this enquiry only; defaults to the account email. */
+  contactEmail?: string | null;
 }

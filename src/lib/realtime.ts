@@ -55,11 +55,19 @@ export function useRecordRefresh(reload: () => void) {
     if (!socket) return undefined;
     const onChange = () => ref.current();
     socket.on('records:changed', onChange);
+    socket.on('catalog:changed', onChange);
     return () => {
       socket.off('records:changed', onChange);
+      socket.off('catalog:changed', onChange);
       socket.disconnect();
     };
   }, []);
+}
+
+/** Refetch property catalogs when Master Sheet / admin publishes `catalog:changed`. */
+export function useCatalogRefresh(reload: () => void) {
+  useRecordRefresh(reload);
+  useStatusPoll(reload, true, 30_000);
 }
 
 /** Live offer, payout and registration updates for one listing. */

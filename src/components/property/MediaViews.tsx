@@ -78,7 +78,7 @@ export function AerialView({ id }: { id: string }) {
   const [total, setTotal] = useState(0);
   const [zoom, setZoom] = useState(false);
   if (gate || !p) return gate;
-  const videoUrl = p.media?.videoUrl;
+  const videoUrl = p.media?.droneVideoUrl || p.media?.videoUrl;
   const imageUrl = p.media?.droneImageUrl;
   const media = videoUrl || imageUrl;
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

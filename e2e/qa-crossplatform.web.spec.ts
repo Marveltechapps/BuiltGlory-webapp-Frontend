@@ -1,19 +1,27 @@
 /**
  * QA cross-platform E2E: Webapp (customer) → Backend → MongoDB/Redis → Dashboard (admin) → Webapp.
  * Runs ONLY against the isolated QA stack. Refuses any other API target.
- *   E2E_WEB_URL=http://localhost:3100 E2E_DASHBOARD_URL=http://127.0.0.1:5184 QA_API_URL=http://127.0.0.1:5101 \
- *   QA_REDIS_DB=14 QA_ADMIN_EMAIL=... QA_ADMIN_PASSWORD=... npx playwright test e2e/qa-crossplatform.web.spec.ts --project=web
+ *   npx playwright test --project=qa        (starts BG-Service/scripts/e2e-stack.mjs, web :3100, dashboard :5184)
+ * QA_API_URL / QA_REDIS_DB / QA_ADMIN_* / E2E_DASHBOARD_URL override the values read from BG-Service/.e2e/stack.json.
  */
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-const API = process.env.QA_API_URL || '';
-const DASH = process.env.E2E_DASHBOARD_URL || 'http://127.0.0.1:5184';
-const REDIS_DB = process.env.QA_REDIS_DB || '14';
-const ADMIN_EMAIL = process.env.QA_ADMIN_EMAIL || 'qa-admin@builtglory.test';
-const ADMIN_PASSWORD = process.env.QA_ADMIN_PASSWORD || '';
+const STACK_FILE = path.resolve(__dirname, '../../BG-Service/.e2e/stack.json');
+const stackFile = fs.existsSync(STACK_FILE)
+  ? (JSON.parse(fs.readFileSync(STACK_FILE, 'utf8')) as { api: string; redisDb: string; dashboard: string; admin: { email: string; password: string } })
+  : null;
+const API = process.env.QA_API_URL || stackFile?.api || '';
+const DASH = process.env.E2E_DASHBOARD_URL || stackFile?.dashboard || 'http://127.0.0.1:5184';
+const REDIS_DB = process.env.QA_REDIS_DB || stackFile?.redisDb || '14';
+const ADMIN_EMAIL = process.env.QA_ADMIN_EMAIL || stackFile?.admin.email || 'qa-admin@builtglory.test';
+const ADMIN_PASSWORD = process.env.QA_ADMIN_PASSWORD || stackFile?.admin.password || '';
+// The isolated stack sets OTP_RESEND_SECONDS=1; other QA stacks keep the 60s default.
+const OTP_COOLDOWN_MS = stackFile && !process.env.QA_API_URL ? 2_000 : 61_000;
 // Require an explicit QA_API_URL so default `playwright test` does not fail when the isolated :5101 stack is down.
-test.skip(!API, 'Set QA_API_URL=http://127.0.0.1:5101 (and start the isolated QA stack) to run cross-platform QA');
+test.skip(!API, 'Run with --project=qa (starts the isolated stack) or set QA_API_URL=http://127.0.0.1:5101');
 test.skip(!/127\.0\.0\.1:5101|localhost:5101/.test(API), 'QA cross-platform spec runs only against the isolated QA API');
 
 const json = async (path: string, init: RequestInit & { token?: string } = {}) => {
@@ -60,6 +68,11 @@ async function webOtpLogin(page: Page, phone: string) {
   const otp = redisOtp(latestRequestId(phone));
   for (let i = 0; i < 6; i += 1) await page.getByLabel(`Digit ${i + 1}`).fill(otp.charAt(i));
   await page.getByRole('button', { name: 'Verify & continue' }).click();
+  // The customer was created over OTP only, so the web app asks them to set a password first.
+  await expect(page.getByRole('heading', { name: 'Create a password' })).toBeVisible({ timeout: 20_000 });
+  await page.getByLabel('Password', { exact: true }).fill('QaWeb#Pass2026');
+  await page.getByLabel('Confirm password').fill('QaWeb#Pass2026');
+  await page.getByRole('button', { name: 'Save password' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome back!' })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Continue to Builtglory' }).click();
   await expect(page).not.toHaveURL(/\/login/, { timeout: 20_000 });
@@ -80,7 +93,7 @@ test('customer enquiry on Webapp is stored, shown in Dashboard, and admin update
   const name = `QA Web Buyer ${phone.slice(-4)}`;
   const customer = await existingCustomer(phone, name);
   // Respect the OTP resend cooldown (OTP_RESEND_SECONDS, default 60s) before the UI asks for a fresh code.
-  await page.waitForTimeout(61_000);
+  await page.waitForTimeout(OTP_COOLDOWN_MS);
 
   // 1. Webapp: real OTP login through the UI.
   await webOtpLogin(page, phone);

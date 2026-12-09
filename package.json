@@ -14,7 +14,10 @@
     "env:validate:staging:example": "node scripts/validate-public-env.mjs --file .env.staging.example",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:web": "playwright test --project=web",
+    "e2e:flows": "playwright test --project=flows",
+    "e2e:qa": "playwright test --project=qa"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
@@ -26,7 +29,7 @@
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
-    "@playwright/test": "^1.56.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.1.7",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^24.0.0",

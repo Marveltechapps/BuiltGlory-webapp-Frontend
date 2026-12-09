@@ -29,7 +29,11 @@ export function loadStack(): Stack {
   return stack;
 }
 
-export const stack = loadStack();
+// Read on first use: test files are collected before Playwright's webServer has started the stack.
+let loaded: Stack | undefined;
+export const stack = new Proxy({} as Stack, {
+  get: (_target, key) => (loaded ??= loadStack())[key as keyof Stack],
+});
 
 export type ApiResult<T = any> = { status: number; body: { data: T; meta?: Record<string, unknown>; error?: { code: string; message: string } } };
 

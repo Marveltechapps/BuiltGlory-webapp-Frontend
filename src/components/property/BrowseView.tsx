@@ -23,6 +23,7 @@ import { PROPERTY_TYPES, SENIOR_BUY, bytesFor, cityCenter, typeById } from '../.
 import { cx, formatINR } from '../../lib/format';
 import { isSeniorFriendly, mapsUrl, propertyArea, propertyCity, propertyLocation, propertyPhotos, seniorAccessNote } from '../../lib/property';
 import { setNriMode } from '../../lib/nriMode';
+import { useCatalogRefresh } from '../../lib/realtime';
 import type { PropertyListQuery } from '../../types/property';
 
 type Sort = 'relevance' | 'low' | 'high' | 'area';
@@ -111,6 +112,8 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
     const parts = await Promise.all(typeList.map((type) => listProperties({ ...base, type }, signal)));
     return { items: parts.flatMap((p) => p.items), meta: { total: parts.reduce((a, p) => a + (p.meta.total ?? 0), 0) } };
   }, [JSON.stringify(base), typeList.join(',')], picked);
+
+  useCatalogRefresh(query.reload);
 
   let list = query.data?.items ?? [];
   if (seniorMode) list = list.filter(isSeniorFriendly);

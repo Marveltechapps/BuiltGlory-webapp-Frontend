@@ -8,11 +8,14 @@ interface OrganicButton { label: string; action: OrganicButtonAction }
 interface OrganicCard { id: string; icon: string; title: string; line: string; visible: boolean }
 interface OrganicFeature { id: string; icon: string; title: string; description: string; visible: boolean }
 
+export type OrganicMonitorMetric = 'aqi' | 'pm25' | 'co2' | 'humidity' | 'temperature' | 'tds' | 'ph' | 'hardness';
+
 /** Published page content (organic.schemas.js `pageContent`). */
 export interface OrganicPageContent {
   hero: { image: string; badge: string; headline: string; intro: string; primary: OrganicButton; secondary: OrganicButton };
   why: { title: string; text: string; cards: OrganicCard[] };
   wellness: { title: string; text: string; features: OrganicFeature[] };
+  monitor?: { showSample: boolean; label: string; title: string; values: Partial<Record<OrganicMonitorMetric, number>> };
   closing: { title: string; text: string; buttons: [OrganicButton, OrganicButton] };
 }
 export interface OrganicPagePublic { content: Partial<OrganicPageContent> | null; version: number; publishedAt: string | null }
