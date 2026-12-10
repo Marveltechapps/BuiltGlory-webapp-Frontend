@@ -7,12 +7,13 @@ import { PropCard } from '../ui/PropCard';
 import { HeroVideo } from '../ui/HeroVideo';
 import { Loading, ErrorState } from '../ui/StateViews';
 import { OrganicPitch } from './OrganicPitch';
+import { HomeMonitorCard } from './HomeMonitorCard';
 import { useProperties } from '../../hooks/useProperties';
 import { useOrganicPage } from '../../hooks/useContent';
 import { organicCopy, type CopyRow } from '../../lib/organicContent';
 import { ORGANIC_SUBS, designImg, organicSub, typeLabel } from '../../lib/catalog';
 import { cx } from '../../lib/format';
-import { currentPrice, isSeniorFriendly, propertyArea, propertyBhk, propertyCity, propertyLocation } from '../../lib/property';
+import { isSeniorFriendly, propertyArea, propertyBhk, propertyCity, propertyLocation } from '../../lib/property';
 import type { Property } from '../../types/property';
 
 /** Organic palette from the design. */
@@ -54,9 +55,8 @@ const DESIGN = {
 };
 /** Floating hero leaves: [left %, top %, size px, delay s, colour]. */
 const LEAVES: Array<[number, number, number, number, string]> = [[66, 12, 24, 0, '#86EFAC'], [90, 18, 30, 0.6, '#BBF7D0'], [74, 68, 22, 1.2, '#4ADE80'], [87, 56, 36, 1.8, '#86EFAC'], [80, 34, 18, 2.4, '#DCFCE7'], [95, 80, 22, 0.9, '#4ADE80']];
-const BUDGETS: Array<[number, string]> = [[50, '₹50 L'], [100, '₹1 Cr'], [200, '₹2 Cr'], [500, '₹5 Cr'], [1000, 'Any']];
 const BEDS: Array<[string, string]> = [['any', 'Any'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4+']];
-type Sort = 'relevance' | 'low' | 'high' | 'area';
+type Sort = 'relevance' | 'area';
 
 function LeafShape({ className, style }: { className?: string; style?: CSSProperties }) {
   return (
@@ -77,7 +77,6 @@ export function OrganicView() {
   const page = useOrganicPage();
   const copy = useMemo(() => organicCopy(DESIGN, page), [page]);
   const [q, setQ] = useState('');
-  const [budget, setBudget] = useState(1000);
   const [bhk, setBhk] = useState('any');
   const [sort, setSort] = useState<Sort>('relevance');
   const listRef = useRef<HTMLElement>(null);
@@ -92,9 +91,6 @@ export function OrganicView() {
   let list = all.filter((p) => inSub(p, sub));
   if (term) list = list.filter((p) => [p.title, propertyLocation(p), typeLabel(p.type)].join(' ').toLowerCase().includes(term));
   if (bhk !== 'any') list = list.filter((p) => (bhk === '4' ? propertyBhk(p) >= 4 : propertyBhk(p) === Number(bhk)));
-  if (budget < 1000) list = list.filter((p) => currentPrice(p) <= budget * 100000);
-  if (sort === 'low') list = [...list].sort((a, b) => currentPrice(a) - currentPrice(b));
-  if (sort === 'high') list = [...list].sort((a, b) => currentPrice(b) - currentPrice(a));
   if (sort === 'area') list = [...list].sort((a, b) => propertyArea(b) - propertyArea(a));
   const count = (k: string) => all.filter((p) => inSub(p, k)).length;
   const cities = [...new Set(list.map(propertyCity).filter(Boolean))];
@@ -190,55 +186,8 @@ export function OrganicView() {
               </div>
             </div>
 
-            {/* home health monitor — CMS sample values only when showSample is on */}
-            {(() => {
-              const m = page?.monitor;
-              const show = !!m?.showSample;
-              const v = m?.values ?? {};
-              const title = m?.title?.trim() || 'Home health monitor';
-              const label = m?.label?.trim() || 'Sample reading';
-              const aqi = v.aqi;
-              return (
-            <div className="rounded-3xl bg-white border border-ink-200 shadow-[0_14px_40px_-12px_rgba(20,83,45,.35)] p-6">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2"><span className="relative flex w-2.5 h-2.5"><span className="absolute inline-flex w-full h-full rounded-full bg-emerald-400 opacity-70 pulse-ring"></span><span className="relative inline-flex w-2.5 h-2.5 rounded-full bg-emerald-500"></span></span><span className="text-[15px] font-extrabold text-ink-900">{title}</span></div>
-                {show ? <span className="text-[11.5px] font-bold text-ink-600 bg-ink-100 rounded-full px-2.5 py-1 whitespace-nowrap">{label}</span> : null}
-              </div>
-              {show ? (
-                <>
-              <div className="mt-5 rounded-2xl p-4" style={{ background: OG.soft }}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2"><Icon name="wind" size={18} color={OG.leaf} /><span className="text-[14px] font-bold text-ink-900">Indoor air</span></div>
-                  {aqi != null ? <span className="text-[13px] font-extrabold" style={{ color: OG.leaf }}>AQI {aqi}</span> : null}
-                </div>
-                <div className="mt-3 h-2 rounded-full overflow-hidden flex" aria-hidden="true">
-                  <div className="h-full bg-emerald-500" style={{ width: '20%' }}></div><div className="h-full bg-lime-400" style={{ width: '20%' }}></div><div className="h-full bg-amber-400" style={{ width: '20%' }}></div><div className="h-full bg-orange-500" style={{ width: '20%' }}></div><div className="h-full bg-rose-600" style={{ width: '20%' }}></div>
-                </div>
-                {aqi != null ? <div className="relative h-0" aria-hidden="true"><span className="absolute -top-3.5 w-1 h-5 rounded bg-ink-900" style={{ left: `${Math.min(95, Math.max(2, (aqi / 500) * 100))}%` }}></span></div> : null}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
-                  {([['PM2.5', v.pm25, 'µg/m³'], ['CO₂', v.co2, 'ppm'], ['Humidity', v.humidity, '%'], ['Temp', v.temperature, '°C']] as const).filter(([, val]) => val != null).map(([k, val, u]) => (
-                    <div key={k} className="rounded-xl bg-white p-2.5"><div className="text-[11.5px] text-ink-600">{k}</div><div className="text-[16px] font-extrabold text-ink-900">{val}<span className="text-[11px] font-semibold text-ink-600 ml-0.5">{u}</span></div></div>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-3 rounded-2xl p-4 bg-sky-50">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2"><Icon name="droplet" size={18} color="#0369A1" /><span className="text-[14px] font-bold text-ink-900">Drinking water</span></div>
-                </div>
-                <div className="grid grid-cols-3 gap-2 mt-3">
-                  {([['TDS', v.tds, 'ppm'], ['pH', v.ph, ''], ['Hardness', v.hardness, '']] as const).filter(([, val]) => val != null).map(([k, val, u]) => (
-                    <div key={k} className="rounded-xl bg-white p-2.5"><div className="text-[11.5px] text-ink-600">{k}</div><div className="text-[16px] font-extrabold text-ink-900">{val}{u ? <span className="text-[11px] font-semibold text-ink-600 ml-0.5">{u}</span> : null}</div></div>
-                  ))}
-                </div>
-              </div>
-              <div className="mt-4 flex items-start gap-2 text-[12.5px] text-ink-700"><Icon name="bell" size={14} color={OG.leaf} className="mt-0.5 shrink-0" />You get an alert on your phone if any reading goes out of the healthy range.</div>
-                </>
-              ) : (
-                <p className="mt-5 rounded-2xl bg-ink-50 px-4 py-8 text-center text-[14px] text-ink-600">Live air and water readings appear here once sensors are installed in your home.</p>
-              )}
-            </div>
-              );
-            })()}
+            {/* home health monitor: the same example reading for every visitor */}
+            <HomeMonitorCard />
           </div>
         </section>
       </div>
@@ -261,15 +210,10 @@ export function OrganicView() {
               <input id="og-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Locality or project" className="flex-1 min-w-0 bg-transparent outline-none text-[14px] text-ink-900 placeholder:text-ink-500" />
               <Icon name="search" size={17} color="#334155" />
             </div>
-            <label className="flex items-center gap-2 h-10 px-3 rounded-lg border border-ink-300 text-[13.5px] font-bold text-ink-900">Max price
-              <select value={budget} onChange={(e) => setBudget(+e.target.value)} className="bg-transparent outline-none font-bold cursor-pointer">
-                {BUDGETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </label>
             <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Bedrooms">{BEDS.map(([v, l]) => <button type="button" key={v} onClick={() => setBhk(v)} aria-pressed={bhk === v} className={cx('h-10 min-w-[40px] px-2.5 rounded-lg text-[13px] font-bold border transition', bhk === v ? 'text-white border-transparent' : 'border-ink-300 text-ink-900 hover:border-ink-900')} style={bhk === v ? { background: OG.leaf } : undefined}>{l}{v !== 'any' ? ' BHK' : ''}</button>)}</div>
             <label className="ml-auto flex items-center gap-1.5 text-[13.5px] font-bold" style={{ color: OG.mid }}>Sort:
               <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="bg-transparent outline-none font-bold cursor-pointer" style={{ color: OG.mid }}>
-                <option value="relevance">Relevance</option><option value="low">Price (low to high)</option><option value="high">Price (high to low)</option><option value="area">Largest area</option>
+                <option value="relevance">Relevance</option><option value="area">Largest area</option>
               </select>
             </label>
           </div>
@@ -284,7 +228,7 @@ export function OrganicView() {
               <div className="text-center py-14 mt-5 rounded-2xl border border-dashed" style={{ borderColor: '#86EFAC', background: OG.soft }}>
                 <span className="inline-block"><Icon name="sprout" size={30} color={OG.leaf} /></span>
                 <div className="text-[15px] font-bold text-ink-900 mt-3">No listings here yet</div>
-                <p className="text-[13px] text-ink-700 mt-1">Try another category, a wider budget or fewer filters.</p>
+                <p className="text-[13px] text-ink-700 mt-1">Try another category or fewer filters.</p>
               </div>
             )}
         </section>

@@ -24,7 +24,7 @@ import { AGES, BHKS, FACINGS, FURNISHINGS, OWNERSHIPS, PARKING_TYPES, PROPERTY_T
 import { CatTile } from '../ui/PropCard';
 import { requestSeniorCallback } from '../../services/supportService';
 import { AREA_MIN, PRICE_MIN, basicReady, detailsReady, sellKind } from '../../lib/sellCategory';
-import { cx, formatINR } from '../../lib/format';
+import { cx } from '../../lib/format';
 import type { MarketEstimate, SellRequest, SellRequestPayload } from '../../types/sellRequest';
 
 const STEPS = ['Basic Details', 'Location & Address', 'Property Details', 'Amenities', 'Add Photos', 'Expected Price'];
@@ -81,7 +81,7 @@ function RecentlySold() {
         return (
           <div key={p._id} className="w-44 shrink-0 rounded-2xl border border-ink-200 overflow-hidden bg-white">
             <div className={cx('h-24 bg-gradient-to-br relative', GRADS[i % GRADS.length])}><svg viewBox="0 0 120 30" className="absolute bottom-0 left-0 w-full opacity-40"><path d="M0 20 Q30 8 60 18 T120 14 V30 H0 Z" fill="#fff" /></svg></div>
-            <div className="p-3"><div className="text-[15px] font-extrabold text-brand-600">{formatINR(p.price).replace('₹ ', '₹')}</div><div className="text-[12px] text-ink-400 mt-0.5">{days ? `Sold in ${days} day${days === 1 ? '' : 's'}` : 'Sold'}</div></div>
+            <div className="p-3"><div className="text-[14px] font-extrabold text-ink-900 truncate">{p.title}</div><div className="text-[12px] text-ink-400 mt-0.5">{days ? `Sold in ${days} day${days === 1 ? '' : 's'}` : 'Sold'}</div></div>
           </div>
         );
       })}

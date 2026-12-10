@@ -19,16 +19,15 @@ import { requestSeniorCallback } from '../../services/supportService';
 import { errorMessage } from '../../services/api';
 import { LiveMap, type LiveMapPin } from '../ui/LiveMap';
 import { forwardGeocode } from '../../services/geoService';
-import { PROPERTY_TYPES, SENIOR_BUY, bytesFor, cityCenter, typeById } from '../../lib/catalog';
-import { cx, formatINR } from '../../lib/format';
-import { isSeniorFriendly, mapsUrl, propertyArea, propertyCity, propertyLocation, propertyPhotos, seniorAccessNote } from '../../lib/property';
+import { PROPERTY_TYPES, SENIOR_BUY, bytesFor, cityCenter, typeById, typeLabel } from '../../lib/catalog';
+import { cx } from '../../lib/format';
+import { isSeniorFriendly, mapsUrl, propertyArea, propertyBhk, propertyCity, propertyLocation, propertyPhotos, seniorAccessNote } from '../../lib/property';
 import { setNriMode } from '../../lib/nriMode';
 import { useCatalogRefresh } from '../../lib/realtime';
 import type { PropertyListQuery } from '../../types/property';
 
-type Sort = 'relevance' | 'low' | 'high' | 'area';
-type PopId = 'price' | 'beds' | 'type' | 'more';
-const BUDGET_MAX = 1000; // lakh → ₹10 Cr; the top of the slider means "no limit"
+type Sort = 'relevance' | 'area';
+type PopId = 'beds' | 'type' | 'more';
 const AMENITY_FILTERS = ['Lift', 'Gym', 'Pool', 'Parking', 'Security', 'Power Backup'];
 const SHOWN_TYPES = PROPERTY_TYPES.filter((t) => t.id !== 'nri' && t.id !== 'senior');
 const typeName = (id: string) => { const t = typeById(id); return t ? `${t.label}${t.sub ? ' ' + t.sub : ''}` : id; };
@@ -68,7 +67,6 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
   const [types, setTypes] = useState<Set<string>>(new Set(validType ? [validType] : []));
   const [bhks, setBhks] = useState<Set<string>>(new Set());
   const [amens, setAmens] = useState<Set<string>>(new Set());
-  const [budget, setBudget] = useState(BUDGET_MAX);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [sort, setSort] = useState<Sort>('relevance');
   const [q, setQ] = useState(initialSearch?.trim() || '');
@@ -96,13 +94,12 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
   const seniorMode = types.has('senior');
   const kindTypes = [...types].filter((t) => t !== 'senior');
   const base: PropertyListQuery = {
-    maxPrice: budget < BUDGET_MAX ? budget * 100000 : undefined,
     bhk: bhks.size ? [...bhks].map((b) => (b === '5' ? '5+' : b)).join(',') : undefined,
     amenities: amens.size ? [...amens].join(',') : undefined,
     verified: verifiedOnly || undefined,
     upcoming: false,
     search: term || undefined,
-    sort: sort === 'low' ? 'price_asc' : sort === 'high' ? 'price_desc' : 'relevance',
+    sort: 'relevance',
     limit: seniorMode ? 100 : 50,
   };
   const typeList = kindTypes.map((t) => typeById(t)?.api).filter((t): t is NonNullable<typeof t> => Boolean(t));
@@ -117,8 +114,6 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
 
   let list = query.data?.items ?? [];
   if (seniorMode) list = list.filter(isSeniorFriendly);
-  if (typeList.length > 1 && sort === 'low') list = [...list].sort((a, b) => a.price - b.price);
-  if (typeList.length > 1 && sort === 'high') list = [...list].sort((a, b) => b.price - a.price);
   if (sort === 'area') list = [...list].sort((a, b) => propertyArea(b) - propertyArea(a));
   const count = seniorMode ? list.length : query.data?.meta.total ?? list.length;
   const cities = [...new Set(list.map(propertyCity).filter(Boolean))];
@@ -143,9 +138,9 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run only when the set of listings without coordinates changes
   }, [missingKey]);
 
-  const clearAll = () => { setTypes(new Set()); setBhks(new Set()); setAmens(new Set()); setBudget(BUDGET_MAX); setVerifiedOnly(false); setQ(''); setTerm(''); };
+  const clearAll = () => { setTypes(new Set()); setBhks(new Set()); setAmens(new Set()); setVerifiedOnly(false); setQ(''); setTerm(''); };
   const moreCount = amens.size + (verifiedOnly ? 1 : 0) + (seniorMode ? 1 : 0);
-  const activeCount = kindTypes.length + bhks.size + moreCount + (budget < BUDGET_MAX ? 1 : 0) + (term ? 1 : 0);
+  const activeCount = kindTypes.length + bhks.size + moreCount + (term ? 1 : 0);
 
   const enterNri = (on: boolean) => {
     setNri(on);
@@ -188,7 +183,7 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
   const pins: LiveMapPin[] = list.flatMap((p) => {
     const latitude = typeof p.address?.latitude === 'number' ? p.address.latitude : lookedUp[p._id]?.latitude;
     const longitude = typeof p.address?.longitude === 'number' ? p.address.longitude : lookedUp[p._id]?.longitude;
-    return typeof latitude === 'number' && typeof longitude === 'number' ? [{ id: p._id, latitude, longitude, label: formatINR(p.price).replace('₹ ', '₹') }] : [];
+    return typeof latitude === 'number' && typeof longitude === 'number' ? [{ id: p._id, latitude, longitude, label: propertyBhk(p) > 0 ? `${propertyBhk(p)} BHK` : typeLabel(p.type) }] : [];
   });
   const selected = pinSel ? list.find((p) => p._id === pinSel) ?? null : null;
   const bytes = kindTypes.length === 1 ? bytesFor(kindTypes[0], stories) : null;
@@ -206,11 +201,6 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
           {q ? <button type="button" onClick={() => { setQ(''); setTerm(''); }} aria-label="Clear search" className="w-7 h-7 grid place-items-center rounded hover:bg-ink-100"><Icon name="x" size={15} color="#334155" /></button> : <Icon name="search" size={17} color="#334155" />}
         </div>
         <span className="h-10 px-3.5 rounded-lg border border-ink-400 text-[14px] font-bold text-ink-900 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-600"></span>For sale</span>
-        <Popover id="price" label={budget < BUDGET_MAX ? `Up to ${formatINR(budget * 100000)}` : 'Price'} active={budget < BUDGET_MAX} open={open} setOpen={setOpen}>
-          <div className="text-[13px] font-bold text-ink-900 mb-3">Maximum price · {budget < BUDGET_MAX ? formatINR(budget * 100000) : 'Any'}</div>
-          <input type="range" min="10" max={BUDGET_MAX} step="10" value={budget} onChange={(e) => setBudget(+e.target.value)} aria-label="Maximum price" className="w-full accent-brand-600" />
-          <div className="flex justify-between text-[12px] text-ink-500 mt-1"><span>₹10 L</span><span>₹10 Cr+</span></div>
-        </Popover>
         <Popover id="beds" label={bhks.size ? `${[...bhks].sort().map((b) => (b === '5' ? '5+' : b)).join(', ')} BHK` : 'Beds'} active={bhks.size > 0} open={open} setOpen={setOpen} width={280}>
           <div className="text-[13px] font-bold text-ink-900 mb-3">Bedrooms</div>
           <div className="flex gap-2 flex-wrap">{['1', '2', '3', '4', '5'].map((b) => <Pill key={b} active={bhks.has(b)} onClick={() => toggleSet(setBhks)(b)}>{b === '5' ? '5+' : b} BHK</Pill>)}</div>
@@ -242,8 +232,7 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
               <PhotoPlaceholder tag={selected._id} src={propertyPhotos(selected)[0]} height={96} />
               <button type="button" onClick={() => setPinSel(null)} aria-label="Close" className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-white/95 grid place-items-center shadow-sm"><Icon name="x" size={14} color="#0F172A" /></button>
               <div className="p-3">
-                <div className="text-[16px] font-extrabold text-ink-900">{formatINR(selected.price)}</div>
-                <div className="text-[12.5px] text-ink-700 truncate">{selected.title}</div>
+                <div className="text-[15px] font-extrabold text-ink-900 truncate">{selected.title}</div>
                 <div className="text-[12px] text-ink-500 truncate">{propertyLocation(selected)}</div>
                 <div className="grid grid-cols-2 gap-2 mt-2.5">
                   <button type="button" onClick={() => router.push(`/properties/${selected._id}`)} className="h-9 rounded-lg bg-brand-600 text-white text-[12.5px] font-bold hover:bg-brand-700">View home</button>
@@ -265,7 +254,7 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
               <span className="text-[13.5px] text-ink-700"><b className="text-ink-900">{query.loading && !query.data ? '…' : count}</b> {count === 1 ? 'result' : 'results'}{city ? ` in ${city}` : ''}{term ? ` for “${term}”` : ''}</span>
               <label className="flex items-center gap-1.5 text-[13.5px] font-bold text-brand-700">Sort:
                 <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="bg-transparent outline-none font-bold text-brand-700 cursor-pointer">
-                  <option value="relevance">Relevance</option><option value="low">Price (low to high)</option><option value="high">Price (high to low)</option><option value="area">Largest area</option>
+                  <option value="relevance">Relevance</option><option value="area">Largest area</option>
                 </select>
               </label>
             </div>
@@ -314,7 +303,7 @@ export function BrowseView({ initialType, initialSearch, initialNri, showAll }: 
               <div className="text-center py-16 mt-4 rounded-lg border border-dashed border-ink-300">
                 <div className="w-14 h-14 rounded-full bg-ink-100 grid place-items-center mx-auto"><Icon name="search-x" size={26} color="#64748B" /></div>
                 <div className="text-[15px] font-bold text-ink-900 mt-4">No homes match your search</div>
-                <p className="text-[13px] text-ink-700 mt-1">Try a wider budget or fewer filters.</p>
+                <p className="text-[13px] text-ink-700 mt-1">Try fewer filters or another locality.</p>
                 <Button variant="outline" size="sm" className="mt-4" onClick={clearAll}>Clear filters</Button>
               </div>
             )}

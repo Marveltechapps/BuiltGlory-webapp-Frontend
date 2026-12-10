@@ -13,14 +13,16 @@ import { useCatalogRefresh } from '../../lib/realtime';
 import { useContent } from '../../hooks/useContent';
 import { useSession } from '../../context/SessionContext';
 import { PROPERTY_TYPES, buyTypeHref, designImg, typeLabel } from '../../lib/catalog';
-import { activeOffer, offerPrice, propertyArea, propertyBhk, propertyCity, propertyLocality, propertyPhotos } from '../../lib/property';
-import { cx, formatINR } from '../../lib/format';
+import { activeOffer, propertyArea, propertyBhk, propertyCity, propertyLocality, propertyPhotos } from '../../lib/property';
+import { cx } from '../../lib/format';
 import { reducedMotion } from '../../lib/motion';
 import type { ContentItem } from '../../types/misc';
 import type { Property } from '../../types/property';
 
 const WRAP = 'mx-auto w-full max-w-[1280px] px-6 lg:px-10';
-const HERO_COPY = 'relative h-full mx-auto w-full max-w-[1280px] px-6 sm:px-16 lg:px-24 flex flex-col justify-center pt-20 pb-16';
+const HERO_COPY = 'relative flex-1 mx-auto w-full max-w-[1280px] px-6 sm:px-16 lg:px-24 flex flex-col justify-center pt-24 sm:pt-20 pb-16';
+/** Both slides share one grid cell, so the hero is as tall as the taller slide and never clips its copy. */
+const HERO_SLIDE = 'relative [grid-area:1/1] flex flex-col transition-opacity duration-700';
 const HERO_CHIPS = ['Adyar', 'Velachery', 'OMR', 'ECR', 'Anna Nagar'];
 const HERO_SLIDES = ['Organic', 'Buy & Sell'];
 const ORGANIC_CHIPS: Array<[string, string]> = [['wind', 'Clean air'], ['droplet', 'Pure water'], ['sun', 'Natural light'], ['flower-2', 'Calm spaces']];
@@ -156,7 +158,6 @@ function LaunchCard({ p, now }: { p: Property; now: number }) {
   const saved = favorites.has(p._id);
   const photo = propertyPhotos(p)[0];
   const offer = activeOffer(p);
-  const dealPrice = offerPrice(p);
   const bhk = propertyBhk(p);
   const area = propertyArea(p);
   const days = p.launchDate ? Math.max(0, Math.ceil((Date.parse(p.launchDate) - now) / 86400000)) : null;
@@ -173,10 +174,10 @@ function LaunchCard({ p, now }: { p: Property; now: number }) {
           <div className="text-[12.5px] font-semibold text-white/85">{[typeLabel(p.type), propertyLocality(p)].filter(Boolean).join(' · ')}</div>
           <h3 className="text-[21px] font-extrabold leading-tight mt-1">{p.title}</h3>
           {(bhk > 0 || area > 0) && <div className="text-[13px] text-white/85 mt-1">{bhk > 0 ? `${bhk} BHK · ` : ''}{area > 0 ? `${area.toLocaleString('en-IN')} sqft` : ''}</div>}
-          <div className="flex items-end justify-between gap-3 mt-4">
-            <div><div className="text-[11.5px] text-white/80">{offer ? offer.label : 'Starting at'}</div><div className="flex items-baseline gap-2"><span className="text-[24px] font-extrabold leading-tight">{formatINR(dealPrice ?? p.price)}</span>{dealPrice && <s className="text-[13px] text-white/75">{formatINR(p.price)}</s>}</div></div>
+          <div className="flex items-center justify-between gap-3 mt-4">
+            {offer && <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white/15 text-[12.5px] font-bold min-w-0 truncate"><Icon name="tag" size={13} color="#fff" />{offer.label}</span>}
             {/* No launch-alert endpoint exists; saving keeps the launch in Saved Properties (POST /properties/:id/save). */}
-            <button type="button" onClick={() => toggleFavorite(p._id)} aria-pressed={saved} className={cx('pointer-events-auto relative z-10 h-10 px-4 rounded-lg text-[13.5px] font-bold flex items-center gap-1.5 transition', saved ? 'bg-emerald-600 text-white' : 'bg-white text-ink-900 hover:bg-ink-100')}>
+            <button type="button" onClick={() => toggleFavorite(p._id)} aria-pressed={saved} className={cx('pointer-events-auto relative z-10 ml-auto shrink-0 h-10 px-4 rounded-lg text-[13.5px] font-bold flex items-center gap-1.5 transition', saved ? 'bg-emerald-600 text-white' : 'bg-white text-ink-900 hover:bg-ink-100')}>
               <Icon name={saved ? 'check' : 'heart'} size={15} color={saved ? '#fff' : '#0F172A'} />{saved ? 'Saved' : 'Save launch'}
             </button>
           </div>
@@ -245,10 +246,10 @@ export function Dashboard() {
   return (
     <div>
       {/* hero: two slides, same size — Organic promotion first, then Buy & Sell with search */}
-      <div className="relative overflow-hidden h-[760px] sm:h-[660px] lg:h-[620px]" aria-roledescription="carousel" aria-label="Featured"
+      <div className="relative overflow-hidden grid min-h-[calc(100svh-72px)] sm:min-h-[660px] lg:min-h-[620px]" aria-roledescription="carousel" aria-label="Featured"
         onMouseEnter={() => setHeroHold(true)} onMouseLeave={() => setHeroHold(false)} onFocus={() => setHeroHold(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeroHold(false); }}>
         {/* slide 1: organic promotion */}
-        <div className={cx('absolute inset-0 transition-opacity duration-700', heroSlide === 0 ? 'opacity-100 z-[2]' : 'opacity-0 z-[1] pointer-events-none')} aria-hidden={heroSlide !== 0} aria-roledescription="slide" aria-label="1 of 2: Organic homes">
+        <div className={cx(HERO_SLIDE, heroSlide === 0 ? 'opacity-100 z-[2]' : 'opacity-0 z-[1] pointer-events-none')} aria-hidden={heroSlide !== 0} aria-roledescription="slide" aria-label="1 of 2: Organic homes">
           <HeroVideo name="organic-hero-v3" poster="organic-hero-v3" />
           <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, rgba(20,83,45,.92) 0%, rgba(20,83,45,.8) 42%, rgba(20,83,45,.3) 72%, rgba(20,83,45,.05) 100%)' }}></div>
           <div className="absolute inset-x-0 bottom-0 h-28" style={{ background: 'linear-gradient(180deg, rgba(20,83,45,0), rgba(20,83,45,.45))' }}></div>
@@ -270,7 +271,7 @@ export function Dashboard() {
         </div>
 
         {/* slide 2: buy & sell */}
-        <div className={cx('absolute inset-0 transition-opacity duration-700', heroSlide === 1 ? 'opacity-100 z-[2]' : 'opacity-0 z-[1] pointer-events-none')} aria-hidden={heroSlide !== 1} aria-roledescription="slide" aria-label="2 of 2: Buy and sell">
+        <div className={cx(HERO_SLIDE, heroSlide === 1 ? 'opacity-100 z-[2]' : 'opacity-0 z-[1] pointer-events-none')} aria-hidden={heroSlide !== 1} aria-roledescription="slide" aria-label="2 of 2: Buy and sell">
           <HeroVideo name="hero-v2" poster="hero-poster" />
           <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg,rgba(0,0,0,.2),rgba(0,0,0,.45))' }}></div>
           <div className="absolute inset-x-0 bottom-0 h-28" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.35))' }}></div>

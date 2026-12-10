@@ -103,7 +103,7 @@ export function TopNav({ onMenu, onAuth }: { onMenu: () => void; onAuth: (mode: 
         </nav>
       </div>
       <div className="flex items-center justify-center">
-        <button type="button" onClick={() => to('/')} aria-label="Builtglory home" className="flex items-center gap-2.5 shrink-0"><BrandLogo className="h-10 w-auto" /></button>
+        <button type="button" onClick={() => to('/')} aria-label="Builtglory home" className="flex items-center gap-2.5 shrink-0"><BrandLogo className="h-8 min-[400px]:h-10 w-auto" /></button>
       </div>
       <div className="flex items-stretch justify-end gap-1 min-w-0">
         <div className="hidden lg:flex items-stretch"><NavLink id="help" label="Help" href="/help" active={HELP_PATHS.test(path)} nav={nav} /></div>

@@ -12,7 +12,7 @@ import { ErrorState, InlineNote, Loading } from '../ui/StateViews';
 import { useMyEnquiries } from '../../hooks/useEnquiries';
 import { useRecordRefresh, useStatusPoll } from '../../lib/realtime';
 import { useSession } from '../../context/SessionContext';
-import { cx, formatINR, shortDate } from '../../lib/format';
+import { cx, shortDate } from '../../lib/format';
 import { nriOf, nriPlanLabel } from '../../lib/nriEnquiry';
 import { ENQ_LAST, ENQ_STEPS, enquiryBadge, enquiryGroup, enquiryNote, enquiryStepIndex } from '../../lib/pipelines';
 
@@ -49,7 +49,7 @@ export function EnquiriesList() {
                   <div className={cx('w-20 h-20 rounded-2xl bg-gradient-to-br p-2 shrink-0 relative overflow-hidden group', gradFor(r.propertyId))}><ThumbFill src={r.propertySnapshot?.coverPhoto} /><Wave /></div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2"><h3 className="text-[15px] font-bold text-ink-900 truncate">{r.propertySnapshot?.title ?? 'Property'}</h3><Tag tone={badge.tone}>{badge.label}</Tag></div>
-                    <div className="text-[13px] text-ink-500 mt-0.5">{[r.propertySnapshot?.location, r.propertySnapshot?.price ? formatINR(r.propertySnapshot.price) : null].filter(Boolean).join(' · ')}</div>
+                    {r.propertySnapshot?.location && <div className="text-[13px] text-ink-500 mt-0.5">{r.propertySnapshot.location}</div>}
                     <div className="flex items-center gap-1.5 text-[12px] text-ink-400 mt-1"><Icon name="clock" size={13} />{shortDate(r.submittedAt || r.createdAt)}</div>
                     <p className="text-[13px] text-ink-600 mt-1.5">{nri && `NRI · ${nriPlanLabel(nri.plan)} · `}{enquiryNote(r, kyc)}</p>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2.5">

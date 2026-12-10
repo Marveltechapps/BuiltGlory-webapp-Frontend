@@ -10,19 +10,16 @@ import { useApiQuery } from '../../hooks/useApiQuery';
 import { useBack } from '../../hooks/useNavigation';
 import { useSession } from '../../context/SessionContext';
 import { getProperty, listProperties } from '../../services/propertyService';
-import { cx, formatINR } from '../../lib/format';
-import { floorLabel, isVerified, pricePerSqft, propertyRating, propertyArea, propertyBhk, propertyLocality, propertyPhotos } from '../../lib/property';
+import { cx } from '../../lib/format';
+import { floorLabel, isVerified, propertyRating, propertyArea, propertyBhk, propertyLocality, propertyPhotos } from '../../lib/property';
 import type { Property } from '../../types/property';
 
 const yes = (on: boolean) => on ? <Icon name="check" size={17} color="#059669" strokeWidth={3} /> : <Icon name="x" size={17} color="#CBD5E1" strokeWidth={3} />;
 const ROWS: Array<[string, (p: Property) => ReactNode]> = [
-  ['Price', (p) => <span className="text-[14px] font-bold text-ink-900">{formatINR(p.price)}</span>],
   ['BHK', (p) => <span className="text-[14px] font-semibold text-ink-800">{propertyBhk(p) || '—'}</span>],
   ['Area', (p) => <span className="text-[14px] font-semibold text-ink-800">{propertyArea(p) ? `${propertyArea(p)} sqft` : '—'}</span>],
   ['Floor', (p) => <span className="text-[14px] font-semibold text-ink-800">{floorLabel(p)}</span>],
-  ['Rate', (p) => <span className="text-[14px] font-semibold text-ink-800">{pricePerSqft(p) ? `₹${pricePerSqft(p)}/sqft` : '—'}</span>],
   ['Verified', (p) => yes(isVerified(p))],
-  ['Negotiable', (p) => yes(Boolean(p.isNegotiable))],
   ['Rating', (p) => { const r = propertyRating(p); return <span className="flex items-center gap-1 text-[14px] font-semibold text-ink-800">{r ? <><Icon name="star" size={14} color="#D97706" style={{ fill: '#F59E0B' }} />{r}</> : '—'}</span>; }],
   ['Saved by', (p) => <span className="flex items-center gap-1 text-[14px] font-semibold text-ink-800"><Icon name="heart" size={14} color="#E11D48" style={{ fill: '#E11D48' }} />{p.metrics?.savedCount ?? 0}</span>],
 ];

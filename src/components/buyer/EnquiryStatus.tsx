@@ -380,7 +380,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
           <div className="p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div><h3 className="text-[20px] font-extrabold text-ink-900">{title}</h3><div className="text-[13.5px] text-ink-500 mt-0.5 flex items-center gap-1.5"><Icon name="map-pin" size={14} />{e.propertySnapshot?.location || '—'}</div></div>
-              <div className="text-right"><div className="text-[22px] font-extrabold text-brand-600">{e.propertySnapshot?.price ? formatINR(e.propertySnapshot.price) : '—'}</div><div className="text-[11.5px] text-ink-400">Ref ID: {e.referenceId}</div></div>
+              <div className="text-[11.5px] text-ink-400 text-right">Ref ID: {e.referenceId}</div>
             </div>
             <div className="mt-5">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 leading-tight text-[12.5px] font-semibold mb-2"><span className="text-ink-700">Step {curIdx + 1} of {ENQ_STEPS.length} · <span className="text-brand-600">{cs.t}</span></span><span className="text-ink-500">{pct}% complete</span></div>

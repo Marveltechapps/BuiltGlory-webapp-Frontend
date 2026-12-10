@@ -53,7 +53,8 @@ test.describe('Web · buyer discovery', () => {
     await page.goto(`/properties/${villa.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toContainText(villa.title);
     await expect(page.getByText('Legally verified').or(page.getByText('Facts & features')).first()).toBeVisible();
-    await expect(page.getByText(/₹\s*1\.85\s*Cr/).or(page.getByText(/1,85,00,000/)).first()).toBeVisible();
+    await expect(page.getByText(/₹\s*1\.85\s*Cr/).or(page.getByText(/1,85,00,000/))).toHaveCount(0);
+    await expect(page.getByText(/Est\. EMI|Price per sqft|Price negotiable|Fixed price/)).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Submit enquiry' }).click();
     // Guests are prompted with the in-page auth modal (not a hard redirect to /login).

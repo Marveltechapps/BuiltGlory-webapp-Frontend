@@ -4,9 +4,9 @@ import { Fragment, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from './Icon';
 import { PhotoPlaceholder } from './Photo';
-import { cx, formatINR } from '../../lib/format';
+import { cx } from '../../lib/format';
 import { catImg, typeByApi, typeLabel, type BytesStory } from '../../lib/catalog';
-import { activeOffer, isVerified, offerPrice, pricePerSqft, propertyArea, propertyBhk, propertyCity, propertyLocality, propertyPhotos } from '../../lib/property';
+import { activeOffer, isVerified, propertyArea, propertyBhk, propertyCity, propertyLocality, propertyPhotos } from '../../lib/property';
 import { useSession } from '../../context/SessionContext';
 import type { Property } from '../../types/property';
 import type { PropertyTypeOption } from '../../lib/catalog';
@@ -30,24 +30,21 @@ interface PropCardProps {
   onHover?: (id: string | null) => void;
 }
 
-/** Listing card: photo on top, price first, facts line, address, listed-by. */
+/** Listing card: photo on top, title first, facts line, address, listed-by. */
 export function PropCard({ p, note, featured, hovered, onHover }: PropCardProps) {
   const router = useRouter();
   const { favorites, toggleFavorite } = useSession();
   const photos = propertyPhotos(p);
   const area = propertyArea(p);
   const bhk = propertyBhk(p);
-  const rate = pricePerSqft(p);
   const up = !!p.isUpcoming;
   const saved = favorites.has(p._id);
   const offer = activeOffer(p);
-  const dealPrice = offerPrice(p);
   const facts = [
     bhk > 0 && <span key="b"><b>{bhk}</b> bds</span>,
     area > 0 && <span key="a"><b>{area.toLocaleString('en-IN')}</b> sqft</span>,
-    rate > 0 && <span key="r"><b>{formatINR(rate)}</b>/sqft</span>,
   ].filter(Boolean);
-  const place = [p.title, propertyLocality(p), propertyCity(p)].filter(Boolean).join(', ');
+  const place = [propertyLocality(p), propertyCity(p)].filter(Boolean).join(', ');
   return (
     <div onClick={() => router.push(`/properties/${p._id}`)} onMouseEnter={onHover ? () => onHover(p._id) : undefined} onMouseLeave={onHover ? () => onHover(null) : undefined}
       className={cx('group bg-white rounded-lg overflow-hidden cursor-pointer transition', hovered ? 'shadow-[0_6px_20px_rgba(0,0,0,.2)]' : 'shadow-[0_2px_4px_rgba(0,0,0,.1)] hover:shadow-[0_6px_20px_rgba(0,0,0,.18)]')}>
@@ -55,19 +52,19 @@ export function PropCard({ p, note, featured, hovered, onHover }: PropCardProps)
         <div className="absolute top-2.5 left-2.5 right-12 flex flex-wrap gap-1.5">
           {featured && <span className={zBadge}><Icon name="star" size={12} color="#D97706" style={{ fill: '#F59E0B' }} />Featured</span>}
           {up ? <span className={zBadge}><Icon name="rocket" size={12} color="#B45309" />Upcoming launch</span> : isVerified(p) && <span className={zBadge}><Icon name="badge-check" size={12} color="#047857" />Verified</span>}
-          {offer ? <span className={zBadge}><Icon name="tag" size={12} color="#BE123C" />{offer.label}</span> : !up && p.isNegotiable && <span className={zBadge}>Negotiable</span>}
+          {offer ? <span className={zBadge}><Icon name="tag" size={12} color="#BE123C" />{offer.label}</span> : null}
         </div>
         <button type="button" onClick={(e) => { e.stopPropagation(); toggleFavorite(p._id); }} aria-label={saved ? 'Remove from saved' : 'Save home'} className="absolute top-2 right-2 w-9 h-9 grid place-items-center hover:scale-110 transition">
           <Icon name="heart" size={24} color={saved ? '#E11D48' : '#fff'} strokeWidth={2.2} style={{ fill: saved ? '#E11D48' : 'rgba(0,0,0,.25)', filter: 'drop-shadow(0 1px 2px rgba(0,0,0,.4))' }} />
         </button>
       </PhotoPlaceholder>
       <div className="px-3 pt-2.5 pb-3">
-        <div className="flex items-baseline gap-2 flex-wrap"><span className="text-[22px] font-extrabold text-ink-900 leading-tight">{formatINR(dealPrice ?? p.price)}</span>{dealPrice && <s className="text-[14px] text-ink-500">{formatINR(p.price)}</s>}</div>
+        <h3 className="text-[18px] font-extrabold text-ink-900 leading-tight truncate">{p.title}</h3>
         <div className="text-[13.5px] text-ink-900 mt-1 flex items-center flex-wrap gap-x-1.5">
           {facts.map((f, i) => <Fragment key={i}>{i > 0 && <span aria-hidden="true" className="text-ink-300">|</span>}{f}</Fragment>)}
-          <span className="text-ink-700">- {typeLabel(p.type)} {up ? 'launching soon' : 'for sale'}</span>
+          <span className="text-ink-700">{facts.length > 0 && '- '}{typeLabel(p.type)} {up ? 'launching soon' : 'for sale'}</span>
         </div>
-        <div className="text-[13.5px] text-ink-700 mt-0.5 truncate">{place}</div>
+        {place && <div className="text-[13.5px] text-ink-700 mt-0.5 truncate">{place}</div>}
         {note && <div className="flex items-center gap-1 text-[12px] text-violet-700 font-semibold mt-1.5"><Icon name="accessibility" size={13} color="#6D28D9" />{note}</div>}
         <div className="text-[10.5px] text-ink-500 uppercase tracking-wide mt-2 truncate">Listed by Builtglory</div>
       </div>

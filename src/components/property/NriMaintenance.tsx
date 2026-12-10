@@ -18,7 +18,7 @@ import { getProperty, listProperties } from '../../services/propertyService';
 import { requestNriMaintenance } from '../../services/supportService';
 import { errorMessage } from '../../services/api';
 import { DEFAULT_NRI_SERVICES, NRI_COUNTRIES, NRI_SERVICES } from '../../lib/catalog';
-import { cx, formatINR } from '../../lib/format';
+import { cx } from '../../lib/format';
 import { propertyLocality, propertyLocation, propertyPhotos } from '../../lib/property';
 import type { Property } from '../../types/property';
 
@@ -180,7 +180,7 @@ export function NriMaintenance({ propertyId }: { propertyId?: string }) {
                       <div className="min-w-0 flex-1">
                         <div className="text-[13.5px] font-bold text-ink-900 truncate">{x.title}</div>
                         <div className="text-[12px] text-ink-500 truncate">{propertyLocation(x) || '—'}</div>
-                        <div className="flex items-center gap-2 mt-0.5"><span className="text-[13px] font-extrabold text-brand-600">{formatINR(x.price)}</span>{x.isUpcoming && <Tag tone="amber">Upcoming</Tag>}</div>
+                        {x.isUpcoming && <div className="mt-0.5"><Tag tone="amber">Upcoming</Tag></div>}
                       </div>
                       <span className={cx('w-5 h-5 rounded-full grid place-items-center shrink-0', on ? 'bg-brand-600' : 'border-2 border-ink-300')}>{on && <Icon name="check" size={12} color="#fff" strokeWidth={3} />}</span>
                     </Opt>
@@ -216,7 +216,7 @@ export function NriMaintenance({ propertyId }: { propertyId?: string }) {
             {p && (
               <div className="flex items-center gap-3 rounded-xl bg-ink-50 p-2.5">
                 <PhotoPlaceholder tag={p._id} src={propertyPhotos(p)[0]} className="rounded-lg shrink-0" style={{ width: 44, height: 44 }} />
-                <div className="min-w-0"><div className="text-[13px] font-bold text-ink-900 truncate">{p.title}</div><div className="text-[12px] text-ink-500">{formatINR(p.price)}{propertyLocality(p) ? ` · ${propertyLocality(p)}` : ''}</div></div>
+                <div className="min-w-0"><div className="text-[13px] font-bold text-ink-900 truncate">{p.title}</div>{propertyLocality(p) && <div className="text-[12px] text-ink-500">{propertyLocality(p)}</div>}</div>
               </div>
             )}
             <div className="mt-4 space-y-2.5 text-[13.5px]">

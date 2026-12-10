@@ -15,9 +15,9 @@ import { useToast } from '../../context/ToastContext';
 import { supportContact, useAppConfig } from '../../context/AppConfigContext';
 import { AddressMap } from '../ui/LiveMap';
 import { amenityIcon, bytesFor, typeByApi, typeLabel } from '../../lib/catalog';
-import { cx, dayMonthYear, emi, formatINR, timeAgo } from '../../lib/format';
+import { cx, dayMonthYear, timeAgo } from '../../lib/format';
 import { advisorInitials, advisorName, advisorRating, advisorTel } from '../../lib/advisor';
-import { activeOffer, directionsUrl, floorLabel, isVerified, mapsUrl, offerPrice, pricePerSqft, propertyArea, propertyBhk, propertyLocation, propertyPhotos, specRows, unitNumber } from '../../lib/property';
+import { activeOffer, directionsUrl, floorLabel, isVerified, mapsUrl, propertyArea, propertyBhk, propertyLocation, propertyPhotos, specRows, unitNumber } from '../../lib/property';
 import { shareLink } from '../../lib/share';
 import type { Property } from '../../types/property';
 
@@ -78,7 +78,7 @@ function SimilarHomes({ p }: { p: Property }) {
   return <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">{similar.data.map((s) => <PropCard key={s._id} p={s} />)}</div>;
 }
 
-/** Property page: photo collage, price & facts, sticky section nav, sticky contact column. */
+/** Property page: photo collage, title & facts, sticky section nav, sticky contact column. */
 export function PropertyDetail({ id }: { id: string }) {
   const router = useRouter();
   const back = useBack('/browse');
@@ -99,7 +99,6 @@ export function PropertyDetail({ id }: { id: string }) {
   const go = (path: string) => requireAuth(() => router.push(`/properties/${p._id}/${path}`));
   const area = propertyArea(p);
   const bhk = propertyBhk(p);
-  const rate = pricePerSqft(p);
   const saved = favorites.has(p._id);
   const unit = unitNumber(p);
   const up = !!p.isUpcoming;
@@ -112,7 +111,6 @@ export function PropertyDetail({ id }: { id: string }) {
     { icon: 'ruler', label: 'Built-up area', value: area ? `${area.toLocaleString('en-IN')} sqft` : '—' },
     { icon: 'building', label: 'Floor', value: floorLabel(p) },
     { icon: 'compass', label: 'Facing', value: p.specs?.facing || '—' },
-    { icon: 'trending-up', label: 'Price per sqft', value: rate ? formatINR(rate) : '—' },
   ];
   const specs = specRows(p);
   const sections: Array<[string, string]> = [['overview', 'Overview'], ...(bytes ? [['why', bytes.why] as [string, string]] : []), ['facts', 'Facts & features'], ['amenities', 'Amenities'], ['floor', 'Floor plans'], ['location', 'Location'], ['similar', 'Similar homes']];
@@ -130,8 +128,7 @@ export function PropertyDetail({ id }: { id: string }) {
     if (tel) window.location.href = tel; else router.push('/support/call');
   });
   const offer = activeOffer(p);
-  const dealPrice = offerPrice(p);
-  const address = [p.title + (unit ? ` · Flat ${unit}` : ''), propertyLocation(p)].filter(Boolean).join(', ');
+  const address = [unit ? `Flat ${unit}` : '', propertyLocation(p)].filter(Boolean).join(', ');
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 lg:px-8 py-5">
@@ -164,26 +161,23 @@ export function PropertyDetail({ id }: { id: string }) {
       <div className="grid lg:grid-cols-[1fr_380px] gap-10 mt-6 items-start">
         {/* left column */}
         <div className="min-w-0">
-          <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-            <div className="text-[34px] font-extrabold text-ink-900 leading-none">{formatINR(p.price)}</div>
-            <div className="flex items-end gap-5 text-ink-900">
+          <h1 className="text-[30px] font-extrabold text-ink-900 leading-tight">{p.title}</h1>
+          {(bhk > 0 || area > 0) && (
+            <div className="flex items-end gap-5 text-ink-900 mt-2">
               {bhk > 0 && <div><span className="text-[22px] font-extrabold">{bhk}</span> <span className="text-[14px]">beds</span></div>}
               {area > 0 && <div><span className="text-[22px] font-extrabold">{area.toLocaleString('en-IN')}</span> <span className="text-[14px]">sqft</span></div>}
             </div>
-          </div>
-          <h1 className="text-[15px] font-normal text-ink-900 mt-2">{address}</h1>
+          )}
+          {address && <div className="text-[15px] text-ink-900 mt-2">{address}</div>}
           {offer && (
             <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3.5 flex flex-wrap items-center gap-x-3 gap-y-1">
               <Icon name="tag" size={17} color="#BE123C" />
               <span className="text-[14px] font-extrabold text-rose-800">{offer.label}</span>
-              {dealPrice && <span className="text-[13.5px] text-ink-900">Now <b>{formatINR(dealPrice)}</b>, was <s>{formatINR(p.price)}</s></span>}
               <span className="text-[12.5px] text-ink-700">{offer.expiresAt ? `Valid till ${dayMonthYear(offer.expiresAt)} · ` : ''}T&amp;C apply</span>
             </div>
           )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-[14px]">
             <span className="flex items-center gap-1.5 font-bold text-ink-900"><span className={cx('w-2.5 h-2.5 rounded-full', up ? 'bg-amber-500' : 'bg-rose-600')}></span>{up ? 'Upcoming launch' : `${fullType} for sale`}</span>
-            <span className="text-ink-700">Est. EMI: <b className="text-ink-900">₹ {emi(p.price).toLocaleString('en-IN')}/mo</b></span>
-            <span className="text-ink-700">{p.isNegotiable ? 'Price negotiable' : 'Fixed price'}</span>
           </div>
 
           {/* section nav */}

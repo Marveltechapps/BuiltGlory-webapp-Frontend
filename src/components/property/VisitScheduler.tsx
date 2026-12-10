@@ -16,7 +16,7 @@ import { useBack } from '../../hooks/useNavigation';
 import { useToast } from '../../context/ToastContext';
 import { createVisit, getVisitAvailability, rescheduleVisit } from '../../services/visitService';
 import { errorMessage } from '../../services/api';
-import { MONTHS, cx, formatINR, isoDay, longDate } from '../../lib/format';
+import { MONTHS, cx, isoDay, longDate } from '../../lib/format';
 import { directionsUrl, propertyLocation, propertyPhotos } from '../../lib/property';
 import { advisorName } from '../../lib/advisor';
 import { enquiryGroup } from '../../lib/pipelines';
@@ -113,7 +113,7 @@ export function VisitScheduler({ propertyId, enquiryId, visitId, visitType = 'ph
   const summary = (
     <div className="flex items-center gap-3 rounded-2xl bg-ink-50 p-3 mb-5">
       <PhotoPlaceholder tag={p._id} src={propertyPhotos(p)[0]} className="rounded-xl shrink-0" style={{ width: 52, height: 52 }} />
-      <div className="min-w-0"><div className="text-[14px] font-bold text-ink-900 truncate">{p.title}</div><div className="text-[12px] text-ink-400">{propertyLocation(p)}</div><div className="text-[13px] font-semibold text-brand-600">{formatINR(p.price)}</div></div>
+      <div className="min-w-0"><div className="text-[14px] font-bold text-ink-900 truncate">{p.title}</div><div className="text-[12px] text-ink-400">{propertyLocation(p)}</div></div>
     </div>
   );
 
@@ -131,7 +131,7 @@ export function VisitScheduler({ propertyId, enquiryId, visitId, visitType = 'ph
           </div>
           <div className="p-4 flex gap-3 items-center border-b border-ink-100">
             <PhotoPlaceholder tag={p._id} src={propertyPhotos(p)[0]} className="rounded-xl shrink-0" style={{ width: 52, height: 52 }} />
-            <div className="min-w-0"><div className="text-[14px] font-bold text-ink-900 truncate">{p.title}</div><div className="text-[12px] text-ink-400">{propertyLocation(p)}</div><div className="text-[13px] font-semibold text-brand-600 mt-0.5">{formatINR(p.price)}</div></div>
+            <div className="min-w-0"><div className="text-[14px] font-bold text-ink-900 truncate">{p.title}</div><div className="text-[12px] text-ink-400">{propertyLocation(p)}</div></div>
           </div>
           <div className="p-4 grid grid-cols-2 gap-3">
             <div><div className="text-[11px] text-ink-400">Advisor</div><div className="text-[13.5px] font-bold text-ink-900">{advisorName(p.assignedAdvisor) ?? 'Builtglory team'}</div></div>

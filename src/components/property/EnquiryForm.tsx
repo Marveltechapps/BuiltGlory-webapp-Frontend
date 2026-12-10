@@ -19,7 +19,7 @@ import { errorMessage } from '../../services/api';
 import { DEFAULT_NRI_SERVICES, NRI_COUNTRIES, NRI_SERVICES, typeLabel } from '../../lib/catalog';
 import { nriPayload, nriPlanLabel, type NriPlan } from '../../lib/nriEnquiry';
 import { isNriMode, setNriMode } from '../../lib/nriMode';
-import { cx, digits, formatINR, localMobile } from '../../lib/format';
+import { cx, digits, localMobile } from '../../lib/format';
 import { mobileOf } from '../../lib/user';
 import { propertyPhotos } from '../../lib/property';
 import type { BuyEnquiry, InterestType, PreferredContact } from '../../types/enquiry';
@@ -149,7 +149,7 @@ export function EnquiryForm({ propertyId, nri: nriParam }: { propertyId: string;
           <PhotoPlaceholder tag={p._id} src={propertyPhotos(p)[0]} className="rounded-xl shrink-0" style={{ width: 56, height: 56 }} />
           <div className="min-w-0 flex-1">
             <div className="text-[14px] font-bold text-ink-900 truncate">{p.title}</div>
-            <div className="text-[12.5px] font-semibold text-brand-600 mt-0.5">{formatINR(p.price)} · {typeLabel(p.type)}</div>
+            <div className="text-[12.5px] font-semibold text-brand-600 mt-0.5">{typeLabel(p.type)}</div>
             <div className="text-[11px] text-ink-400">Ref ID: {p.referenceId}</div>
           </div>
         </div>

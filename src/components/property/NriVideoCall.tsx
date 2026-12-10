@@ -16,7 +16,7 @@ import { useBack } from '../../hooks/useNavigation';
 import { useToast } from '../../context/ToastContext';
 import { createVisit, getVisitAvailability } from '../../services/visitService';
 import { errorMessage } from '../../services/api';
-import { cx, formatINR, isoDay, shortDate } from '../../lib/format';
+import { cx, isoDay, shortDate } from '../../lib/format';
 import { propertyLocality, propertyPhotos } from '../../lib/property';
 import { enquiryGroup } from '../../lib/pipelines';
 import type { Visit } from '../../types/visit';
@@ -92,7 +92,7 @@ export function NriVideoCall({ propertyId }: { propertyId: string }) {
       <p className="text-[13px] text-ink-500 mb-5 ml-7">NRI Property Tour</p>
       <Card className="p-4 flex items-center gap-4">
         <div className="w-16 h-16 rounded-2xl bg-gradient-to-br p-2 shrink-0 relative overflow-hidden from-emerald-400 to-teal-500"><ThumbFill src={propertyPhotos(p)[0]} /><Wave /></div>
-        <div><div className="text-[15px] font-bold text-ink-900">{p.title}</div><div className="text-[12.5px] text-ink-400">{propertyLocality(p)}</div><div className="text-[14px] font-extrabold text-brand-600 mt-0.5">{formatINR(p.price)}</div></div>
+        <div><div className="text-[15px] font-bold text-ink-900">{p.title}</div><div className="text-[12.5px] text-ink-400">{propertyLocality(p)}</div></div>
       </Card>
 
       <div className="text-[13px] font-bold text-ink-800 mt-6 mb-2.5">Preferred Language</div>

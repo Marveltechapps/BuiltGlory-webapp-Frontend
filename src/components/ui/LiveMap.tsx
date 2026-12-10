@@ -34,7 +34,7 @@ const isPoint = (p: { latitude: number; longitude: number }) =>
 function pinIcon(L: typeof import('leaflet'), label: string | undefined, pickable: boolean, active = false) {
   const el = document.createElement('div');
   if (label) {
-    // Price pin: rounded tag with a pointer, dark when highlighted.
+    // Labelled pin: rounded tag with a pointer, dark when highlighted.
     const bg = active ? '#0F172A' : '#1259D4';
     const tag = document.createElement('div');
     tag.textContent = label;
