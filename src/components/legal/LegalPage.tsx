@@ -12,7 +12,7 @@ import { useBack } from '../../hooks/useNavigation';
 import { useToast } from '../../context/ToastContext';
 import { supportContact, useAppConfig } from '../../context/AppConfigContext';
 import { cx } from '../../lib/format';
-import { LEGAL_ICON, LEGAL_TABS, LegalBody, findLegal, legalId, parseLegal, updatedLabel, type LegalDocName } from './LegalBody';
+import { LEGAL_ICON, LEGAL_TABS, LegalBody, legalId, parseLegal, publishedLegal, updatedLabel, type LegalDocName } from './LegalBody';
 
 export function LegalPage({ initialDoc }: { initialDoc?: string }) {
   const router = useRouter();
@@ -22,7 +22,7 @@ export function LegalPage({ initialDoc }: { initialDoc?: string }) {
   const [doc, setDoc] = useState<LegalDocName>(initialDoc === 'Privacy Policy' || initialDoc === 'Legal & RERA' ? initialDoc : 'Terms of Service');
   const [active, setActive] = useState<string | null>(null);
   const { data, loading, error, reload } = useContent('legal');
-  const item = findLegal(data, doc);
+  const item = publishedLegal(data, doc);
   const headings = item ? parseLegal(item.body).map((s) => s.heading).filter((h): h is string => Boolean(h)) : [];
 
   const goTo = (h: string) => {
@@ -56,8 +56,8 @@ export function LegalPage({ initialDoc }: { initialDoc?: string }) {
             : <div className="px-3 py-2 text-[13px] text-ink-600">{item?.title ?? doc}</div>}
         </Card>
         <div className="space-y-4">
-          {loading && !data ? <Card className="p-7"><Loading lines label="Loading document" /></Card>
-            : error ? <ErrorState message={error} onRetry={reload} />
+          {!item && loading ? <Card className="p-7"><Loading lines label="Loading document" /></Card>
+            : error && !item ? <ErrorState message={error} onRetry={reload} />
             : item ? <Card key={doc} className="p-7 fade-in"><LegalBody item={item} /></Card>
             : <Empty icon={LEGAL_ICON[doc]} title="Not published yet" sub={`The ${doc} document hasn't been published.`} />}
           <Card className="p-5 flex flex-wrap items-center gap-4">

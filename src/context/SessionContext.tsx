@@ -7,6 +7,7 @@ import { logout as apiLogout } from '../services/authService';
 import { getFavorites, saveProperty, unsaveProperty } from '../services/propertyService';
 import { getUnreadCount } from '../services/notificationService';
 import { errorMessage } from '../services/api';
+import { useProfileRefresh } from '../lib/realtime';
 import { useToast } from './ToastContext';
 import type { AuthSession, User } from '../types/user';
 
@@ -128,6 +129,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signedIn = status === 'signedIn';
+  useProfileRefresh(() => { void refreshUser(); }, signedIn);
 
   const requireAuth = useCallback((cb?: () => void) => {
     if (signedIn) { cb?.(); return; }

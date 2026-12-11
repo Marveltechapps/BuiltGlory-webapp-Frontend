@@ -10,7 +10,7 @@ import { ErrorState, Loading } from '../ui/StateViews';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
-import { listNotifications, markAllRead, markRead } from '../../services/notificationService';
+import { deleteNotification, listNotifications, markAllRead, markRead } from '../../services/notificationService';
 import { errorMessage } from '../../services/api';
 import { ageShort, cx, isToday } from '../../lib/format';
 import type { AppNotification } from '../../types/misc';
@@ -64,6 +64,19 @@ export function Notifications() {
     } catch (e) { toastError(errorMessage(e, 'Could not mark notifications as read.')); } finally { setBusy(false); }
   };
 
+  const remove = async (n: AppNotification) => {
+    if (!data) return;
+    const prev = data;
+    setData({ ...data, items: items.filter((x) => x._id !== n._id) });
+    try {
+      await deleteNotification(n._id);
+      if (!n.isRead) refreshUnread();
+    } catch (e) {
+      setData(prev);
+      toastError(errorMessage(e, 'Could not delete notification.'));
+    }
+  };
+
   const open = (n: AppNotification) => {
     if (!n.isRead) {
       markRead(n._id).then(() => refreshUnread()).catch(() => { /* still navigate */ });
@@ -91,6 +104,15 @@ export function Notifications() {
                     <div className="flex-1 min-w-0"><div className="text-[14px] font-semibold text-ink-900">{n.title || n.event.replace(/_/g, ' ')}</div>{n.message && <div className="text-[12.5px] text-ink-500">{n.message}</div>}</div>
                     {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-brand-600 shrink-0"></span>}
                     <span className="text-[11.5px] text-ink-400 shrink-0">{ageShort(n.createdAt)}</span>
+                    <button
+                      type="button"
+                      title="Delete notification"
+                      aria-label="Delete notification"
+                      onClick={(e) => { e.stopPropagation(); void remove(n); }}
+                      className="w-8 h-8 rounded-lg grid place-items-center shrink-0 text-ink-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                    >
+                      <Icon name="trash-2" size={16} />
+                    </button>
                   </div>
                 );
               })}

@@ -83,7 +83,7 @@ After sign-in the app also:
 | `/support`, `/support/call` | Customer support, Call us | no |
 | `/support/live-chat`, `/support/tickets/new`, `/support/tickets/:id` | Live chat, Raise ticket, Ticket | yes |
 | `/about`, `/legal?doc=` | About, Terms / Privacy / Legal & RERA | no |
-| `/login?mode=login|signup&next=` | Sign in / sign up | — |
+| `/login?mode=login|signup` | Sign in / sign up. A successful sign-in opens Home (`/`). `next` is ignored. | — |
 | `/onboarding?stage=setup|prefs` | Onboarding | — |
 
 ---

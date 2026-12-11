@@ -17,6 +17,7 @@ import { forgotPassword, loginWithPassword, resetPassword, sendCustomerOtp, setP
 import { updateMe } from '../../services/userService';
 import { errorMessage } from '../../services/api';
 import { setTokens } from '../../lib/authStorage';
+import { postLoginHref } from '../../lib/postLogin';
 import { AUTH_FEATURES } from '../../lib/catalog';
 import { cx, digits, firstName } from '../../lib/format';
 import { stockUrl } from '../../lib/stock';
@@ -78,10 +79,10 @@ type Mode = 'login' | 'signup' | 'forgot';
 type Step = 'form' | 'otp' | 'reset' | 'create' | 'success';
 interface Form { id: string; password: string; name: string; phone: string; email: string; role: string; agree: boolean; newPw: string; confirm: string }
 
-export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }: { gated?: boolean; initialMode?: 'login' | 'signup'; next?: string }) {
+export function AuthScreen({ gated = false, initialMode = 'login' }: { gated?: boolean; initialMode?: 'login' | 'signup' }) {
   const router = useRouter();
-  const back = useBack(next || '/');
-  const { completeSignIn, enterGuest } = useSession();
+  const back = useBack('/');
+  const { status, completeSignIn, enterGuest } = useSession();
   const { toast, toastError } = useToast();
   const config = useAppConfig();
   const contact = supportContact(config);
@@ -105,6 +106,11 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
   const [feat, setFeat] = useState(0);
 
   useEffect(() => { const t = setInterval(() => setFeat((i) => (i + 1) % AUTH_FEATURES.length), 3600); return () => clearInterval(t); }, []);
+
+  // A saved session must not sit on the login form or reopen the page that led here.
+  useEffect(() => {
+    if (status === 'signedIn' && step === 'form') window.location.replace('/');
+  }, [status, step]);
 
   const set = (k: keyof Form) => (e: ChangeEvent<HTMLInputElement>) => {
     const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
@@ -273,8 +279,9 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
     try {
       await completeSignIn(session);
       toast(mode === 'signup' ? 'Account created' : 'Signed in');
-      if (needsProfile) router.replace('/onboarding?stage=setup');
-      else if (!gated) router.replace(next && !next.startsWith('/login') ? next : '/');
+      const href = postLoginHref(needsProfile);
+      if (href === '/') window.location.replace('/');
+      else router.replace(href);
     } catch (e) {
       toastError(errorMessage(e, 'Could not load your account.'));
       setLoading(false);
@@ -288,7 +295,7 @@ export function AuthScreen({ gated = false, initialMode = 'login', next = '/' }:
     <div className="text-center py-6">
       <div className="relative w-24 h-24 mx-auto"><div className="absolute inset-0 rounded-full bg-emerald-200 pulse-ring"></div><div className="relative w-24 h-24 rounded-full bg-emerald-500 grid place-items-center shadow-[0_16px_40px_-12px_rgba(5,150,105,.6)]"><Icon name="check" size={46} color="#fff" strokeWidth={3} /></div></div>
       <h1 className="text-[28px] font-extrabold tracking-tight text-ink-900 mt-8">{mode === 'signup' ? `Welcome, ${firstName(f.name)}!` : 'Welcome back!'}</h1>
-      <p className="text-[14.5px] text-ink-500 mt-2 max-w-sm mx-auto">{mode === 'signup' ? 'Your Builtglory account is ready. Start exploring verified homes near you.' : "You're signed in. Pick up right where you left off."}</p>
+      <p className="text-[14.5px] text-ink-500 mt-2 max-w-sm mx-auto">{mode === 'signup' ? 'Your Builtglory account is ready. Start exploring verified homes near you.' : "You're signed in."}</p>
       <div className="mt-8"><PrimaryBtn loading={loading} onClick={() => void enter()}>Continue to Builtglory<Icon name="arrow-right" size={17} color="#fff" /></PrimaryBtn></div>
     </div>
   );

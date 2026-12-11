@@ -18,7 +18,7 @@ export const ENQ_STEPS: EnqStep[] = [
   { t: 'Enquiry Submitted', note: 'We received your enquiry', act: null, icon: 'send', badge: 'submitted', tone: 'amber' },
   { t: 'Verification Call', note: 'Advisor will call you to verify', act: 'Request Callback', icon: 'phone-call', badge: 'verification', tone: 'amber' },
   { t: 'Visit Scheduled', note: 'Site visit with your Builtglory advisor', act: 'Schedule Visit', icon: 'calendar', badge: 'visit scheduled', tone: 'brand' },
-  { t: 'Deal Confirmed', note: 'Price agreed with Builtglory', act: 'Confirm Deal', icon: 'handshake', badge: 'deal', tone: 'brand' },
+  { t: 'Deal Confirmed', note: 'Price agreed with Builtglory', act: 'Review Offer', icon: 'handshake', badge: 'deal', tone: 'brand' },
   { t: 'Documents Shared', note: 'Property documents from your advisor', act: null, icon: 'paperclip', badge: 'documents', tone: 'brand' },
   { t: 'KYC Verified', note: 'Aadhaar & PAN verified', act: 'Complete KYC', icon: 'shield-check', badge: 'kyc', tone: 'green' },
   { t: 'Token Payment', note: 'Booking amount to block the property', act: 'Pay Token Amount', icon: 'wallet', badge: 'token', tone: 'green' },
@@ -139,10 +139,22 @@ export const LISTING_STEPS: Array<{ t: string; note: string }> = [
 ];
 
 const sellerDecision = (a?: SellerActivity | null) => a?.acquisition?.negotiation?.sellerDecision?.decision;
+const SELLER_ANSWERED = ['seller_accepted', 'seller_countered', 'seller_rejected'];
+const CONFIRMED_ACQUISITION_STAGES = ['token_to_seller', 'documentation', 'seller_payout', 'acquired'];
 
-export const offerAccepted = (a?: SellerActivity | null) =>
-  Boolean(a && (sellerDecision(a) === 'accepted' || a.acquisition?.negotiation?.status === 'seller_accepted'
-    || ['token_to_seller', 'documentation', 'seller_payout', 'acquired'].includes(a.acquisition?.stage ?? '')));
+/** Builtglory moved the acquisition past negotiation. Only then are bank, payout and registration steps open. */
+export const dealConfirmed = (a?: SellerActivity | null) => CONFIRMED_ACQUISITION_STAGES.includes(a?.acquisition?.stage ?? '');
+
+/** The seller accepted Builtglory's current offer (Builtglory may not have confirmed the deal yet). */
+export const sellerAgreed = (a?: SellerActivity | null) =>
+  Boolean(a && (sellerDecision(a) === 'accepted' || a.acquisition?.negotiation?.status === 'seller_accepted'));
+
+export const offerAccepted = (a?: SellerActivity | null) => sellerAgreed(a) || dealConfirmed(a);
+
+/** The seller already answered the current offer (accepted, countered or declined). */
+const offerAnswered = (a?: SellerActivity | null) =>
+  Boolean(a && (SELLER_ANSWERED.includes(a.offer?.status ?? '') || SELLER_ANSWERED.includes(a.acquisition?.negotiation?.status ?? '')
+    || ['accepted', 'countered', 'rejected'].includes(sellerDecision(a) ?? '')));
 
 export const listingSold = (sr: SellRequest, a?: SellerActivity | null) => sr.status === 'sold' || a?.acquisition?.stage === 'acquired';
 
@@ -192,9 +204,8 @@ export const listingStepIndex = (sr: SellRequest, a?: SellerActivity | null) => 
   if (sr.status === 'rejected' || sr.status === 'changes_requested') return 2;
   if (stage === 'seller_payout') return 10;
   if (stage === 'documentation') return 9;
-  if (stage === 'token_to_seller' || offerAccepted(a)) return 8;
-  if (stage === 'negotiation') return sellerDecision(a) === 'countered' ? 7 : a?.offer ? 6 : 5;
-  if (stage === 'valuation') return a?.offer ? 6 : 5;
+  if (stage === 'token_to_seller') return 8;
+  if (stage === 'negotiation' || stage === 'valuation') return !a?.offer ? 5 : offerAnswered(a) ? 7 : 6;
   if (stage === 'site_inspection') return 3;
   if (sr.status === 'under_review' || stage === 'pending_review') return 2;
   if (['accepted', 'approved', 'active', 'negotiating'].includes(sr.status)) return 4;
@@ -220,5 +231,6 @@ export const sellerDealRoute = (id: string, a: SellerActivity) => {
   if (listingSold(a.sellRequest, a)) return { href: `/listings/${id}/sold`, badge: 'Completed' };
   if (stage === 'seller_payout') return { href: `/listings/${id}/registration`, badge: 'Registration' };
   if (stage === 'documentation') return { href: `/listings/${id}/payment-schedule`, badge: 'Payment Schedule' };
+  if (!dealConfirmed(a)) return { href: `/listings/${id}/offer`, badge: 'Offer' };
   return { href: `/listings/${id}/deal-confirmed`, badge: 'Deal Confirmed' };
 };

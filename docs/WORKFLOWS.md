@@ -100,7 +100,7 @@ Already signed in: `/onboarding?stage=setup` or `?stage=prefs` starts at F or G.
 
 ### 2.4 Guest
 
-"Continue as Guest" → `bg_guest = 1`. Any account action opens "Sign in to continue" → `/login?mode=login|signup&next=<current page>`.
+"Continue as Guest" → `bg_guest = 1`. Any account action opens "Sign in to continue" → `/login?mode=login|signup`. After a successful sign-in the app opens Home, not the page that asked for login.
 
 ---
 

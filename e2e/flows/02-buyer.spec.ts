@@ -128,15 +128,30 @@ test.describe('Web · buyer journey from enquiry to registration', () => {
 
     const deal = await ok('POST', `/admin/buy-enquiries/${enquiry._id}/convert-to-deal`, { token: admin, body: {} });
     for (const stage of ['site_visits', 'negotiation']) await ok('PATCH', `/admin/sales/deals/${deal._id}/stage`, { token: admin, body: { stage } });
-    await ok('PATCH', `/admin/sales/deals/${deal._id}/offer`, { token: admin, body: { agreedPrice: 6300000 } });
     await page.goto(`/enquiries/${enquiry._id}`);
     await currentStep(page, 'Deal Confirmed');
-    await page.getByRole('button', { name: 'Confirm Deal' }).last().click();
-    await page.getByRole('dialog', { name: 'Confirm Deal' }).getByRole('button', { name: /^Confirm/ }).click();
-    await expect(page.getByText('Deal confirmation sent to your advisor')).toBeVisible();
+    await expect(page.getByText('Builtglory will share a price offer with you here.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Review Offer' })).toHaveCount(0);
+
+    // The admin's offer reaches the open page over the socket, without a reload.
+    await ok('PATCH', `/admin/sales/deals/${deal._id}/offer`, { token: admin, body: { offeredPrice: 6300000, offerId: 'offer-e2e-buy', message: 'Final price after your visit' } });
+    await page.getByRole('button', { name: 'Review Offer' }).last().click();
+    const review = page.getByRole('dialog', { name: 'Review Offer' });
+    await expect(review.getByText('Final price after your visit')).toBeVisible();
+    await review.getByRole('button', { name: /Accept this offer/ }).click();
+    await review.getByRole('button', { name: /^Confirm/ }).click();
+    await expect(page.getByText('Offer accepted — Builtglory will confirm the deal')).toBeVisible();
+    await expect(page.getByText(/You accepted .+ Builtglory will confirm the deal and open token payment\./)).toBeVisible();
+
+    // Accepting the offer does not move the deal or open token payment; Builtglory does that from the Dashboard.
+    const accepted = await ok('GET', `/me/deals/${deal._id}`, { token: buyer.token });
+    expect(accepted.stage).toBe('negotiation');
+    expect(accepted.financials.agreedPrice).toBe(6300000);
+    expect(accepted.offers).toEqual([expect.objectContaining({ offerId: 'offer-e2e-buy', status: 'accepted' })]);
+    await expect(page.getByRole('button', { name: 'Pay Token Amount' })).toHaveCount(0);
+    expect((await api('POST', '/payments/token', { token: buyer.token, body: { dealId: deal._id, amount: 250000, method: 'bank' } })).status).toBe(422);
 
     await ok('PATCH', `/admin/sales/deals/${deal._id}/stage`, { token: admin, body: { stage: 'token_payment' } });
-    await page.reload();
     await currentStep(page, 'KYC Verified');
     await page.getByRole('button', { name: 'Complete KYC' }).last().click();
     const kyc = page.getByRole('dialog', { name: 'Complete KYC' });
@@ -161,13 +176,15 @@ test.describe('Web · buyer journey from enquiry to registration', () => {
     await pay.getByRole('button', { name: 'HDFC Bank' }).click();
     await expect(pay.getByText('50100234567891')).toBeVisible();
     await pay.getByRole('button', { name: /^Pay ₹ 2,50,000/ }).click();
-    await expect(page.getByText('Payment submitted — awaiting verification')).toBeVisible();
+    await expect(page.getByText(/Payment submitted \(.+\) — Builtglory is verifying it/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pay Token Amount' })).toHaveCount(0);
 
     const payments = await ok('GET', '/admin/payments?limit=50', { token: admin });
     const payment = (payments.items ?? payments).find((p: any) => String(p.dealId?._id ?? p.dealId) === String(deal._id));
     expect(payment, 'token payment row for the deal').toBeTruthy();
     expect(payment.status).toBe('pending');
     await ok('PATCH', `/admin/payments/${payment._id}/verify`, { token: admin, body: { decision: 'paid', notes: 'E2E statement matched' } });
+    await expect(page.getByText('Token payment verified — Builtglory will confirm the next step')).toBeVisible();
     const reserved = await api('GET', `/properties/${home.id}`);
     expect(reserved.body.data?.status ?? 'hidden').not.toBe('available');
 

@@ -68,7 +68,45 @@ export interface CustomerDeal {
   progressPercent: number;
   enquiryId: string | null;
   sellRequestId: string | null;
+  propertyId?: string | null;
+  tokenPaid?: boolean;
   updatedAt: string | null;
+}
+
+/** A Builtglory price offer on the buyer's deal. Only a `pending` offer can be answered. */
+export interface BuyerDealOffer {
+  offerId: string;
+  amount: number;
+  message: string | null;
+  status: 'pending' | 'accepted' | 'rejected' | 'superseded';
+  createdAt: string | null;
+  respondedAt: string | null;
+  responseNotes: string | null;
+}
+
+/** Latest token payment the buyer submitted. `pending` means Builtglory has not verified it yet. */
+export interface BuyerTokenPayment {
+  _id: string;
+  referenceId: string;
+  amount: number;
+  method: string;
+  status: 'created' | 'pending' | 'paid' | 'failed' | 'rejected' | 'refunded' | string;
+  submittedAt: string | null;
+  verifiedAt: string | null;
+  rejectedAt: string | null;
+  rejectionReason: string | null;
+}
+
+/** `GET /me/deals/:dealId` for the buyer side. */
+export interface BuyerDealDetail {
+  _id: string;
+  referenceId: string | null;
+  stage: string;
+  propertyId: string | null;
+  financials: LinkedDeal['financials'] | null;
+  sourceEnquiryId: string | null;
+  offers: BuyerDealOffer[];
+  tokenPayment: BuyerTokenPayment | null;
 }
 
 export interface CreateEnquiryPayload {

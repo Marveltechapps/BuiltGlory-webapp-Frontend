@@ -105,6 +105,10 @@ export interface Acquisition {
 
 export interface SellerOffer {
   amount: number;
+  /** Id of the Builtglory offer being answered; send it back with the decision. */
+  offerId?: string | null;
+  /** False once the seller answered this offer or it expired; only then are Accept / Negotiate / Decline hidden. */
+  actionable?: boolean;
   status: string;
   expiresAt: string | null;
   counterAmount: number | null;

@@ -1,5 +1,6 @@
 import { cx, longDate } from '../../lib/format';
 import type { ContentItem } from '../../types/misc';
+import { PRIVACY_POLICY_BODY, TERMS_OF_USE_BODY } from './legalCopy';
 
 export type LegalDocName = 'Terms of Service' | 'Privacy Policy' | 'Legal & RERA';
 export const LEGAL_TABS: LegalDocName[] = ['Terms of Service', 'Privacy Policy'];
@@ -12,6 +13,40 @@ export const findLegal = (items: ContentItem[] | null, doc: LegalDocName) => {
   if (doc === 'Terms of Service') return legal.find((i) => i.slug === 'terms-of-service' || i.category === 'terms');
   if (doc === 'Privacy Policy') return legal.find((i) => i.slug === 'privacy-policy' || i.category === 'privacy');
   return legal.find((i) => /rera/i.test(`${i.slug} ${i.category ?? ''} ${i.title}`));
+};
+
+const FULL_LEGAL_MIN = 800;
+export const LEGAL_UPDATED = '11 December 2026';
+
+const bundledLegal = (doc: 'Terms of Service' | 'Privacy Policy'): ContentItem => doc === 'Privacy Policy'
+  ? {
+      _id: 'bundled-privacy-policy',
+      slug: 'privacy-policy',
+      section: 'legal',
+      title: 'Privacy Policy',
+      excerpt: 'How we use and protect your data',
+      body: PRIVACY_POLICY_BODY,
+      category: 'privacy',
+      metadata: { lastUpdatedLabel: LEGAL_UPDATED },
+    }
+  : {
+      _id: 'bundled-terms-of-service',
+      slug: 'terms-of-service',
+      section: 'legal',
+      title: 'Terms of Use',
+      excerpt: 'User agreement for buying and selling property on BuiltGlory',
+      body: TERMS_OF_USE_BODY,
+      category: 'terms',
+      metadata: { lastUpdatedLabel: LEGAL_UPDATED },
+    };
+
+/** CMS text wins only when a full document has been published. Otherwise the app shows its own copy. */
+export const publishedLegal = (items: ContentItem[] | null, doc: LegalDocName): ContentItem | undefined => {
+  const cms = findLegal(items, doc);
+  if (doc === 'Legal & RERA') return cms;
+  const local = bundledLegal(doc);
+  const body = cms?.body?.trim() ?? '';
+  return body.length >= FULL_LEGAL_MIN ? { ...cms!, body } : local;
 };
 
 export const updatedLabel = (item?: ContentItem) => item?.metadata?.lastUpdatedLabel || longDate(item?.updatedAt || item?.publishedAt) || '';

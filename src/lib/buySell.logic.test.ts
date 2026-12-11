@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileError } from './files';
-import { enquiryProgressPercent, enquiryStepIndex, enquiryStepVisual, listingStepIndex } from './pipelines';
+import { dealConfirmed, enquiryProgressPercent, enquiryStepIndex, enquiryStepVisual, listingStepIndex, sellerAgreed } from './pipelines';
 
 test('a new enquiry is on verification, not stuck on submitted', () => {
   const enquiry = { status: 'new', visits: [] } as never;
@@ -33,6 +33,27 @@ test('a closed deal is complete', () => {
 test('a rejected listing stops on document verification', () => {
   const listing = { status: 'rejected' } as never;
   assert.equal(listingStepIndex(listing), 2);
+});
+
+test('a seller acceptance waits on negotiation until Builtglory confirms the deal', () => {
+  const listing = { status: 'negotiating' } as never;
+  const offer = { amount: 9000000, status: 'offer_sent', actionable: true, expiresAt: null, counterAmount: null, notes: null };
+  const open = { sellRequest: listing, acquisition: { stage: 'negotiation', negotiation: { status: 'offer_sent' } }, offer } as never;
+  const accepted = { sellRequest: listing, acquisition: { stage: 'negotiation', negotiation: { status: 'seller_accepted', sellerDecision: { decision: 'accepted' } } }, offer: { ...offer, status: 'seller_accepted', actionable: false } } as never;
+  const confirmed = { sellRequest: listing, acquisition: { stage: 'token_to_seller', negotiation: { status: 'seller_accepted' } }, offer: { ...offer, actionable: false } } as never;
+  assert.equal(listingStepIndex(listing, open), 6);
+  assert.equal(listingStepIndex(listing, accepted), 7);
+  assert.equal(sellerAgreed(accepted), true);
+  assert.equal(dealConfirmed(accepted), false);
+  assert.equal(listingStepIndex(listing, confirmed), 8);
+  assert.equal(dealConfirmed(confirmed), true);
+});
+
+test('media uploads accept photos and MP4 video only', () => {
+  const mp4 = new File([new Uint8Array(8)], 'walk.mp4', { type: 'video/mp4' });
+  const pdf = new File([new Uint8Array(8)], 'deed.pdf', { type: 'application/pdf' });
+  assert.equal(fileError(mp4, 'media'), null);
+  assert.match(fileError(pdf, 'media') ?? '', /MP4/);
 });
 
 test('file checks match the 25 MB document and image rules', () => {

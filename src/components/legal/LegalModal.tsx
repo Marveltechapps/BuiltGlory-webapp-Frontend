@@ -5,7 +5,7 @@ import { Button } from '../ui/Button';
 import { Loading, ErrorState } from '../ui/StateViews';
 import { useContent } from '../../hooks/useContent';
 import { cx } from '../../lib/format';
-import { LEGAL_TABS, LegalBody, findLegal, updatedLabel, type LegalDocName } from './LegalBody';
+import { LEGAL_TABS, LegalBody, publishedLegal, updatedLabel, type LegalDocName } from './LegalBody';
 
 /** "Terms & Privacy" dialog opened from the sign-up / onboarding consent links. */
 export function LegalModal({ doc, onClose, onSwitch }: { doc: LegalDocName | null; onClose: () => void; onSwitch: (d: LegalDocName) => void }) {
@@ -16,7 +16,7 @@ export function LegalModal({ doc, onClose, onSwitch }: { doc: LegalDocName | nul
 function LegalDialog({ doc, onClose, onSwitch }: { doc: LegalDocName; onClose: () => void; onSwitch: (d: LegalDocName) => void }) {
   const { data, loading, error, reload } = useContent('legal');
   const cur = LEGAL_TABS.includes(doc) ? doc : 'Terms of Service';
-  const item = findLegal(data, cur);
+  const item = publishedLegal(data, cur);
   return (
     <div className="fixed inset-0 z-[96] grid place-items-center p-4">
       <div className="absolute inset-0 bg-ink-900/45 fade-in" onClick={onClose}></div>
@@ -32,7 +32,7 @@ function LegalDialog({ doc, onClose, onSwitch }: { doc: LegalDocName; onClose: (
           </div>
         </div>
         <div key={cur} className="flex-1 overflow-y-auto px-6 py-5 fade-in">
-          {loading ? <Loading lines label="Loading document" /> : error ? <ErrorState compact message={error} onRetry={reload} /> : item ? <LegalBody item={item} compact /> : <p className="text-[13.5px] text-ink-500">This document hasn&apos;t been published yet.</p>}
+          {!item && loading ? <Loading lines label="Loading document" /> : error && !item ? <ErrorState compact message={error} onRetry={reload} /> : item ? <LegalBody item={item} compact /> : <p className="text-[13.5px] text-ink-500">This document hasn&apos;t been published yet.</p>}
         </div>
         <div className="px-6 py-4 border-t border-ink-100 flex justify-end">
           <Button onClick={onClose}>Got it</Button>

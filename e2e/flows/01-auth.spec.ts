@@ -100,7 +100,7 @@ test.describe('Web · sign up, sign in, password reset, sign out', () => {
     await ok('POST', '/auth/customer/password/login', { body: { identifier: customer.phone, password: 'New#Pass2026' } });
   });
 
-  test('protected pages send a guest to sign in and return them afterwards', async ({ page }) => {
+  test('protected pages send a guest to sign in, then open Home', async ({ page }) => {
     const customer = await newCustomer('Guest Return');
     await ok('PUT', '/me/password', { token: customer.token, body: { password: 'Guest#Pass2026' } });
     await page.goto('/favorites');
@@ -110,6 +110,7 @@ test.describe('Web · sign up, sign in, password reset, sign out', () => {
     await page.getByLabel('Password', { exact: true }).fill('Guest#Pass2026');
     await submitLogin(page);
     await page.getByRole('button', { name: 'Continue to Builtglory' }).click();
-    await expect(page).toHaveURL(/\/favorites/);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page).not.toHaveURL(/\/favorites/);
   });
 });

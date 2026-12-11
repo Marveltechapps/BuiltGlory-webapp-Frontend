@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
 import { Icon } from '../ui/Icon';
 import { Pill } from '../ui/Tag';
 import { Button } from '../ui/Button';
@@ -12,7 +11,7 @@ import { CoverImg } from '../ui/Photo';
 import { Loading } from '../ui/StateViews';
 import { BrandLogo, BrandMark } from '../ui/LogoMark';
 import { LegalModal } from '../legal/LegalModal';
-import { findLegal, parseLegal, type LegalDocName } from '../legal/LegalBody';
+import { parseLegal, publishedLegal, type LegalDocName } from '../legal/LegalBody';
 import { useContent } from '../../hooks/useContent';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
@@ -51,14 +50,19 @@ function OnbStepper({ i }: { i: number }) {
 /** Terms summary from the CMS (GET /content?section=legal, slug terms-of-service). */
 function TermsBox() {
   const { data, loading, error, reload } = useContent('legal');
-  const item = findLegal(data, 'Terms of Service');
+  const item = publishedLegal(data, 'Terms of Service');
+  const blocks = item ? parseLegal(item.body).flatMap((sec) => [
+    ...(sec.heading ? [sec.heading] : []),
+    ...sec.paragraphs,
+    ...sec.bullets,
+  ]) : [];
   return (
     <div className="mt-5 rounded-2xl border border-ink-200 bg-ink-50/60 p-5 max-h-52 overflow-y-auto">
-      {loading && !data ? <Loading lines label="Loading terms" />
-        : error ? <div className="text-[13px] text-rose-600">{error} <button type="button" onClick={reload} className="font-bold underline">Retry</button></div>
+      {!item && loading ? <Loading lines label="Loading terms" />
+        : error && !item ? <div className="text-[13px] text-rose-600">{error} <button type="button" onClick={reload} className="font-bold underline">Retry</button></div>
         : item ? <>
           <div className="text-[14px] font-bold text-ink-900">{item.title}</div>
-          {parseLegal(item.body).flatMap((sec) => sec.paragraphs).map((para, i) => <p key={i} className={cx('text-[13px] text-ink-600 leading-relaxed', i === 0 ? 'mt-2' : 'mt-3')}>{para}</p>)}
+          {blocks.map((para, i) => <p key={i} className={cx('text-[13px] text-ink-600 leading-relaxed', i === 0 ? 'mt-2' : 'mt-3')}>{para}</p>)}
         </> : <div className="text-[13px] text-ink-500">The Terms of Service haven&apos;t been published yet.</div>}
     </div>
   );
@@ -69,7 +73,6 @@ function OnbLogo() {
 }
 
 export function Onboarding({ startStage }: { startStage?: string }) {
-  const router = useRouter();
   const { user, signedIn, completeSignIn, setUser } = useSession();
   const { toast, toastError } = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -372,7 +375,7 @@ export function Onboarding({ startStage }: { startStage?: string }) {
         </div>
         <h1 className="text-[26px] font-extrabold tracking-tight text-ink-900 mt-7">You&apos;re all set{form.name ? `, ${firstName(form.name)}` : ''}!</h1>
         <p className="text-[14.5px] text-ink-500 mt-2 max-w-sm mx-auto">Your Builtglory account is ready. Let&apos;s find you a verified home in {form.city}.</p>
-        <Button size="lg" className="mt-7" iconRight="arrow-right" onClick={() => router.replace('/')}>Enter Builtglory</Button>
+        <Button size="lg" className="mt-7" iconRight="arrow-right" onClick={() => { window.location.replace('/'); }}>Enter Builtglory</Button>
       </div>
     </OnbPanel>
   );

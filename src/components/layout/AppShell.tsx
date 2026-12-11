@@ -28,7 +28,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const openAuth = (mode: 'login' | 'signup') => {
     closeAuthModal();
     setDrawer(false);
-    router.push(`/login?mode=${mode}&next=${encodeURIComponent(path)}`);
+    router.push(`/login?mode=${mode}`);
   };
 
   const fullScreen = path.startsWith('/login') || path.startsWith('/onboarding');

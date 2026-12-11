@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { dashboardPage, newCustomer, ok, signInWeb, stack, watchPage, type Customer } from './stack';
+import { completeKyc, dashboardPage, newCustomer, ok, signInWeb, stack, watchPage, type Customer } from './stack';
 
 const PRICE = 7_200_000;
 const BUILTUP = 1150;
@@ -30,6 +30,7 @@ test.describe.serial('Web · seller journey', () => {
   let seller: Customer;
   let title = '';
   let sellId = '';
+  let acqId = '';
 
   test.beforeAll(async () => {
     seller = await newCustomer('Ravi Seller');
@@ -147,7 +148,7 @@ test.describe.serial('Web · seller journey', () => {
     await expect(dash.getByText(/BG-ACQ-.+ is linked to this listing/)).toBeVisible();
     await dash.getByRole('button', { name: 'Open acquisition' }).click();
     await expect(dash).toHaveURL(/\/admin\/acquisition\/[a-f0-9]{24}$/);
-    const acqId = dash.url().split('/').pop();
+    acqId = dash.url().split('/').pop() ?? '';
     expect(dashProblems).toEqual([]);
     await dash.context().close();
 
@@ -169,6 +170,47 @@ test.describe.serial('Web · seller journey', () => {
     await page.goto('/listings');
     const card = page.locator('h3', { hasText: title }).locator('xpath=ancestor::div[contains(@class,"cursor-pointer")][1]');
     await expect(card.getByText('Verified · offer on the way')).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+
+  test('the seller accepts the offer, and payout opens only after Builtglory confirms the deal', async ({ page }) => {
+    test.skip(!acqId, 'needs the acquisition');
+    const admin = (await ok('POST', '/auth/admin/login', { body: stack.admin })).accessToken as string;
+    for (const body of [{ stage: 'site_inspection', notes: 'E2E inspection' }, { stage: 'valuation', notes: 'E2E valuation' }, { stage: 'negotiation', valuation: { amount: 6900000 } }]) {
+      await ok('PATCH', `/admin/acquisitions/${acqId}/stage`, { token: admin, body });
+    }
+    await ok('PATCH', `/admin/acquisitions/${acqId}/negotiation`, {
+      token: admin,
+      body: { negotiation: { offers: [{ id: 'offer-e2e-sell', offeredBy: 'builtglory', amount: 6900000, offeredAt: new Date().toISOString(), notes: '', status: 'active' }] } },
+    });
+
+    const problems = watchPage(page);
+    await signInWeb(page, seller);
+    await page.goto(`/listings/${sellId}/offer`);
+    await expect(page.getByRole('button', { name: 'Decline offer' })).toBeVisible();
+    await page.getByRole('button', { name: 'Accept Offer' }).click();
+    await page.getByRole('button', { name: 'Confirm & Accept' }).click();
+    await page.getByRole('button', { name: 'Yes, Accept Offer' }).click();
+    await expect(page).toHaveURL(new RegExp(`/listings/${sellId}$`));
+
+    const activity = await ok('GET', `/me/sell-requests/${sellId}/activity`, { token: seller.token });
+    expect(activity.acquisition.stage).toBe('negotiation');
+    expect(activity.offer).toMatchObject({ offerId: 'offer-e2e-sell', actionable: false, status: 'seller_accepted' });
+    await expect(page.getByText(/Step 8 of 12 · Negotiation/)).toBeVisible();
+
+    // Bank, payout and registration stay closed in the UI and the API until Builtglory confirms.
+    await page.goto(`/listings/${sellId}/offer`);
+    await expect(page.getByText('You accepted this offer. Builtglory will confirm the deal and share the term sheet.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept Offer' })).toHaveCount(0);
+    await ok('POST', `/me/sell-requests/${sellId}/payout-schedule/confirm`, { token: seller.token, expect: 422 });
+    await page.goto(`/listings/${sellId}/deal-confirmed`);
+    await expect(page.getByText('Builtglory has not confirmed this deal yet')).toBeVisible();
+
+    // The confirmation reaches the open page over the socket, without a reload.
+    await completeKyc(seller);
+    await ok('PATCH', `/admin/acquisitions/${acqId}/stage`, { token: admin, body: { stage: 'token_to_seller', negotiation: { agreedPrice: 6900000 } } });
+    await expect(page.getByText('Deal confirmed by Builtglory')).toBeVisible();
+    await ok('POST', `/me/sell-requests/${sellId}/payout-schedule/confirm`, { token: seller.token });
     expect(problems).toEqual([]);
   });
 

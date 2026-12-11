@@ -1,5 +1,5 @@
 import { apiGet, apiList, apiSend } from './api';
-import type { BuyEnquiry, CreateEnquiryPayload, CustomerDeal, NriPlan } from '../types/enquiry';
+import type { BuyEnquiry, BuyerDealDetail, CreateEnquiryPayload, CustomerDeal, NriPlan } from '../types/enquiry';
 
 /** POST /buy-enquiries */
 export function createEnquiry(payload: CreateEnquiryPayload) {
@@ -19,6 +19,16 @@ export function getEnquiry(enquiryId: string, signal?: AbortSignal) {
 /** GET /me/deals — buyer and seller deals with server-side progress. One page per call. */
 export function listMyDeals(query: { page?: number; limit?: number } = {}, signal?: AbortSignal) {
   return apiList<CustomerDeal>('/me/deals', { limit: 20, ...query }, signal);
+}
+
+/** GET /me/deals/:dealId — the buyer's deal with Builtglory's offers and the latest token payment. */
+export function getMyDeal(dealId: string, signal?: AbortSignal) {
+  return apiGet<BuyerDealDetail>(`/me/deals/${encodeURIComponent(dealId)}`, undefined, signal);
+}
+
+/** POST /me/deals/:dealId/offer-decision — answer one pending Builtglory offer. The deal stage stays with Builtglory. */
+export function decideDealOffer(dealId: string, body: { offerId: string; decision: 'accepted' | 'rejected'; notes?: string }) {
+  return apiSend<BuyerDealDetail>('POST', `/me/deals/${encodeURIComponent(dealId)}/offer-decision`, body);
 }
 
 /** PATCH /me/buy-enquiries/:enquiryId/nri — switch the NRI plan; omitted fields keep their stored values. */

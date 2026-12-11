@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '../ui/Icon';
 import { Button } from '../ui/Button';
@@ -16,11 +16,11 @@ import { useBack } from '../../hooks/useNavigation';
 import { useSession } from '../../context/SessionContext';
 import { useToast } from '../../context/ToastContext';
 import { useAppConfig } from '../../context/AppConfigContext';
-import { cancelEnquiry, updateEnquiryNri } from '../../services/enquiryService';
+import { cancelEnquiry, decideDealOffer, getMyDeal, updateEnquiryNri } from '../../services/enquiryService';
 import { createVisit, getVisitAvailability } from '../../services/visitService';
 import { uploadDocument } from '../../services/documentService';
 import { submitKyc } from '../../services/userService';
-import { createTokenPayment, listMyPayments } from '../../services/paymentService';
+import { createTokenPayment } from '../../services/paymentService';
 import { requestNriMaintenance, requestPropertyCallback } from '../../services/supportService';
 import { errorMessage } from '../../services/api';
 import { CANCEL_REASONS, DEFAULT_NRI_SERVICES } from '../../lib/catalog';
@@ -30,6 +30,7 @@ import { cx, formatINR, isoDay, longDate } from '../../lib/format';
 import { displayName, mobileOf } from '../../lib/user';
 import { ENQ_STEPS, enquiryGroup, enquiryProgressPercent, enquiryStepIndex, enquiryStepNotes, enquiryStepVisual, registrationOf } from '../../lib/pipelines';
 import { useRecordRefresh, useStatusPoll } from '../../lib/realtime';
+import { CustomerRequestsPanel } from '../shared/CustomerRequestsPanel';
 import type { BuyEnquiry } from '../../types/enquiry';
 import type { CallbackSlot } from '../../types/misc';
 
@@ -118,7 +119,8 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
   const [upiMode, setUpiMode] = useState<'qr' | 'id'>('qr');
   const [upi, setUpi] = useState('');
   const [bank, setBank] = useState('');
-  const [pendingPay, setPendingPay] = useState(false);
+  const [offerChoice, setOfferChoice] = useState<'accepted' | 'rejected' | null>(null);
+  const [offerNote, setOfferNote] = useState('');
   const [carry, setCarry] = useState<Set<string>>(new Set());
   const fileRefs = useRef<Partial<Record<KycKey, HTMLInputElement | null>>>({});
 
@@ -126,15 +128,11 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
   const curIdx = e ? enquiryStepIndex(e, kycVerified) : 0;
   const dealId = e?.deal?._id;
   const terminal = Boolean(e && enquiryGroup(e) !== 'active');
-  useRecordRefresh(reload);
-  useStatusPoll(reload, Boolean(e) && !terminal);
-
-  useEffect(() => {
-    if (!dealId) return;
-    const ctrl = new AbortController();
-    listMyPayments(ctrl.signal).then((rows) => setPendingPay(rows.some((r) => r.dealId === dealId && (r.status === 'pending' || r.status === 'created')))).catch(() => undefined);
-    return () => ctrl.abort();
-  }, [dealId]);
+  const deal = useApiQuery((signal) => getMyDeal(dealId!, signal), [dealId], Boolean(dealId));
+  const reloadDeal = deal.reload;
+  const refreshAll = () => { reload(); if (dealId) reloadDeal(); };
+  useRecordRefresh(refreshAll, [{ type: 'buy_enquiry', id }, dealId ? { type: 'sales_deal', id: dealId } : null]);
+  useStatusPoll(refreshAll, Boolean(e) && !terminal);
 
   const propertyId = e?.propertyId ?? '';
   const photo = e?.propertySnapshot?.coverPhoto;
@@ -164,8 +162,24 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
   const reg = registrationOf(e);
   const regDate = reg?.date ? longDate(parseIso(reg.date)) : null;
   const kycPending = !kycVerified && !kycRejected && (kycSent || user?.kycStatus === 'pending');
-  const waiting = (curIdx === 5 && kycPending) || (curIdx === 6 && pendingPay);
-  const showAct = !cancelled && !!cs.act && !waiting;
+  const offers = deal.data?.offers ?? [];
+  const pendingOffer = offers.find((o) => o.status === 'pending') ?? null;
+  const lastAnswered = [...offers].reverse().find((o) => o.status === 'accepted' || o.status === 'rejected') ?? null;
+  const tokenPayment = deal.data?.tokenPayment ?? null;
+  const payPending = tokenPayment?.status === 'pending' || tokenPayment?.status === 'created';
+  const payVerified = tokenPayment?.status === 'paid' || Boolean(e.deal?.financials?.tokenPaid);
+  const payRejected = tokenPayment?.status === 'rejected' || tokenPayment?.status === 'failed';
+  const waitNote: string | null =
+    curIdx === 5 && kycPending ? 'KYC documents submitted — awaiting verification'
+    : curIdx === 6 && payPending ? `Payment submitted${tokenPayment?.referenceId ? ` (${tokenPayment.referenceId})` : ''} — Builtglory is verifying it`
+    : curIdx === 6 && payVerified ? 'Token payment verified — Builtglory will confirm the next step'
+    : curIdx === 3 && !lost && !pendingOffer ? (lastAnswered?.status === 'accepted'
+      ? `You accepted ${formatINR(lastAnswered.amount)}. Builtglory will confirm the deal and open token payment.`
+      : lastAnswered?.status === 'rejected' ? 'You declined the last offer. Builtglory may send a revised one.'
+      : 'Builtglory will share a price offer with you here.')
+    : null;
+  const waiting = Boolean(waitNote);
+  const showAct = !cancelled && !lost && !!cs.act && !waiting;
 
   const doCancel = async () => {
     setCancelling(true);
@@ -217,17 +231,29 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
           </>),
         };
       }
-      case 3: return {
-        ok: true,
-        run: async () => {
-          await requestPropertyCallback({ propertyId: e.propertyId, category: 'pricing', reason: `Buyer confirms the deal for enquiry ${e.referenceId} at ${priceLabel}` });
-          toast('Deal confirmation sent to your advisor', 'handshake');
-        },
-        body: (<>
-          <p className="text-[13.5px] text-ink-500">Liked the property after your visit? Confirm the deal at the agreed price.</p>
-          <div className="rounded-2xl bg-ink-50 p-4 mt-4 space-y-2.5 text-[13.5px]"><Rows rows={[['Property', title], ['Agreed price', priceLabel], ['Token amount', tokenLabel], ['Brokerage', '₹ 0']]} /></div>
-        </>),
-      };
+      case 3: {
+        if (!pendingOffer || !dealId) return null;
+        return {
+          ok: !!offerChoice,
+          run: async () => {
+            await decideDealOffer(dealId, { offerId: pendingOffer.offerId, decision: offerChoice!, ...(offerChoice === 'rejected' && offerNote.trim() ? { notes: offerNote.trim() } : {}) });
+            toast(offerChoice === 'accepted' ? 'Offer accepted — Builtglory will confirm the deal' : 'Offer declined', 'handshake');
+            setOfferChoice(null);
+            setOfferNote('');
+            refreshAll();
+          },
+          body: (<>
+            <p className="text-[13.5px] text-ink-500">Builtglory has sent you a price offer for {title}.</p>
+            <div className="rounded-2xl bg-ink-50 p-4 mt-4 space-y-2.5 text-[13.5px]"><Rows rows={[['Property', title], ['Offer price', formatINR(pendingOffer.amount)], ['Token amount', tokenLabel], ['Brokerage', '₹ 0']]} /></div>
+            {pendingOffer.message && <p className="text-[13px] text-ink-600 mt-3">“{pendingOffer.message}”</p>}
+            <div className="grid gap-2.5 mt-4">
+              <Opt on={offerChoice === 'accepted'} onClick={() => setOfferChoice('accepted')} sub="Builtglory confirms the deal and then opens token payment">Accept this offer</Opt>
+              <Opt on={offerChoice === 'rejected'} onClick={() => setOfferChoice('rejected')} sub="Builtglory may come back with a revised offer">Decline this offer</Opt>
+            </div>
+            {offerChoice === 'rejected' && <textarea rows={3} maxLength={1000} value={offerNote} onChange={(ev) => setOfferNote(ev.target.value)} placeholder="Reason (optional)" className="w-full p-3.5 mt-3 bg-white border border-ink-200 rounded-xl outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 text-[14px] text-ink-900 resize-none" />}
+          </>),
+        };
+      }
       case 5: {
         const ad = aadhaar.replace(/\D/g, '');
         const panOk = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan);
@@ -279,10 +305,11 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
               transactionReference: pay === 'Net Banking' ? `Net banking · ${bank}` : qrMode ? 'UPI QR' : `UPI · ${upi}`,
               notes: `Token payment for enquiry ${e.referenceId}`,
             });
-            setPendingPay(true);
+            reloadDeal();
             toast('Payment submitted for verification', 'wallet');
           },
           body: (<>
+            {payRejected && <div className="rounded-xl bg-rose-50 p-3 mb-4 text-[12.5px] text-rose-700">Your last payment{tokenPayment?.referenceId ? ` (${tokenPayment.referenceId})` : ''} was not verified{tokenPayment?.rejectionReason ? `: ${tokenPayment.rejectionReason}` : '.'} Please pay again.</div>}
             <div className="rounded-2xl border border-ink-200 overflow-hidden">
               <div className="bg-brand-50 p-4 text-center"><div className="text-[12px] font-semibold text-brand-700">Token amount payable</div><div className="text-[30px] font-extrabold tracking-tight text-ink-900">{tokenLabel}</div><div className="text-[12px] text-ink-500">Fully adjusted against the final price</div></div>
               <div className="p-4 space-y-2 text-[13px]">
@@ -394,6 +421,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
       </Card>
 
       {nri && <NriPurchaseCard nri={nri} enquiry={e} canAdd={group === 'active'} onChanged={reload} />}
+      {dealId && !cancelled && !lost && <CustomerRequestsPanel entityType="sales_deal" entityId={dealId} />}
 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-6 mt-6 items-start">
         <Card className="p-6">
@@ -420,7 +448,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
                           <div className="text-[12.5px] text-ink-500">{visual === 'failed' && user?.kycStatus === 'rejected' ? 'KYC was rejected — upload the documents again' : done && n?.note ? n.note : s.note}</div>
                           {(done || cur) && n?.at && <div className="text-[12px] text-ink-400 mt-0.5">{n.at}</div>}
                           {((visual === 'current' && showAct) || (visual === 'failed' && showAct)) && <button type="button" onClick={openAct} className="mt-2 h-8 px-3 rounded-lg bg-brand-600 text-white text-[12.5px] font-bold hover:bg-brand-700 transition inline-flex items-center gap-1.5"><Icon name={s.icon} size={13} color="#fff" />{s.act}</button>}
-                          {visual === 'current' && waiting && <div className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-600 mt-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>{user?.kycStatus === 'rejected' ? 'KYC rejected' : 'Awaiting verification'}</div>}
+                          {visual === 'current' && waiting && <div className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-600 mt-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>{curIdx === 3 ? 'Waiting for Builtglory' : curIdx === 6 && payVerified ? 'Payment verified' : 'Awaiting verification'}</div>}
                           {done && i === ENQ_STEPS.length - 1 && <div className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-600 mt-1"><Icon name="circle-check" size={13} color="#059669" />Done</div>}
                         </div>
                       </div>
@@ -438,8 +466,8 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
             <div className="text-[13px] text-ink-500 mt-0.5">{cs.note}</div>
             {cancelled ? <div className="mt-4 rounded-xl bg-rose-50 text-rose-700 text-[13px] font-semibold p-3">This enquiry was cancelled.</div>
               : lost ? <div className="mt-4 rounded-xl bg-rose-50 text-rose-700 text-[13px] font-semibold p-3">This deal was marked lost.</div>
-              : waiting ? <div className="mt-4 rounded-xl bg-amber-50 text-amber-800 text-[13px] font-semibold p-3 flex items-center gap-2"><Icon name="clock" size={16} color="#D97706" />{curIdx === 5 ? (user?.kycStatus === 'rejected' ? 'KYC was rejected — upload the documents again' : 'KYC documents submitted — awaiting verification') : 'Payment submitted — awaiting verification'}</div>
-              : cs.act ? <Button className="w-full mt-4" icon={cs.icon} onClick={openAct}>{cs.act}</Button>
+              : waiting ? <div className="mt-4 rounded-xl bg-amber-50 text-amber-800 text-[13px] font-semibold p-3 flex items-center gap-2"><Icon name="clock" size={16} color="#D97706" />{waitNote}</div>
+              : showAct ? <Button className="w-full mt-4" icon={cs.icon} onClick={openAct}>{cs.act}</Button>
               : group === 'completed' ? <div className="mt-4 rounded-xl bg-emerald-50 text-emerald-700 text-[13px] font-semibold p-3 flex items-center gap-2"><Icon name="circle-check" size={16} color="#059669" />All steps completed</div>
               : <div className="mt-4 rounded-xl bg-ink-50 text-ink-600 text-[13px] font-semibold p-3">This step is updated by your advisor. The timeline refreshes on its own.</div>}
             {curIdx === 2 && !cancelled && <Button variant="outline" className="w-full mt-2.5" icon="calendar" onClick={() => router.push('/visits')}>View My Visits</Button>}

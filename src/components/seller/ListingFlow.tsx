@@ -11,7 +11,8 @@ import { ThumbFill, Wave, gradFor } from '../ui/Photo';
 import { FieldRow, FormError, TextInput } from '../ui/FormFields';
 import { PageError, PageLoading } from '../ui/StateViews';
 import { useSellerActivity } from '../../hooks/useSellRequests';
-import { useSellerRealtime, useStatusPoll } from '../../lib/realtime';
+import { useRecordRefresh, useSellerRealtime, useStatusPoll } from '../../lib/realtime';
+import { CustomerRequestsPanel } from '../shared/CustomerRequestsPanel';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { useBack } from '../../hooks/useNavigation';
 import { useCountdown } from '../../hooks/useCountdown';
@@ -23,7 +24,7 @@ import { updateMe } from '../../services/userService';
 import { errorMessage } from '../../services/api';
 import { cx, formatINR, formatRupees, longDate, mediumDate } from '../../lib/format';
 import { fileError } from '../../lib/files';
-import { LISTING_STEPS, listingGroup, listingSold, listingStepIndex, listingStepTimes, listingStepVisual, offerAccepted } from '../../lib/pipelines';
+import { LISTING_STEPS, dealConfirmed, listingGroup, listingSold, listingStepIndex, listingStepTimes, listingStepVisual, offerAccepted, sellerAgreed } from '../../lib/pipelines';
 import { acquisitionStageLabel, daysBetween, listingArea, listingChips, listingConfig, listingFloor, listingStatusLabel } from '../../lib/listing';
 import { typeLabel } from '../../lib/catalog';
 import { PhotoPlaceholder } from '../ui/Photo';
@@ -33,12 +34,40 @@ function useListing(id: string) {
   const back = useBack(`/listings/${id}`);
   const q = useSellerActivity(id, true);
   useSellerRealtime(id, q.setData);
+  useRecordRefresh(q.reload, [{ type: 'sell_request', id }]);
   useStatusPoll(q.reload, q.data != null && !listingSold(q.data.sellRequest, q.data));
   const gate = q.loading && !q.data ? <PageLoading label="Loading listing" /> : q.error || !q.data ? <PageError message={q.error ?? 'Listing not found.'} onRetry={q.reload} /> : null;
   return { a: q.data, gate, back, reload: q.reload };
 }
 
 const title = (a: SellerActivity) => a.sellRequest.propertyTitle || 'My listing';
+
+/** The seller can still answer the current offer. Older APIs omit `actionable`, so fall back to the recorded answer. */
+const canAnswer = (a: SellerActivity) => Boolean(a.offer) && (a.offer?.actionable ?? !offerAccepted(a)) && !dealConfirmed(a);
+
+/** Where the current offer stands once the seller can no longer answer it. */
+const offerStatusNote = (a: SellerActivity) => {
+  if (dealConfirmed(a)) return 'Builtglory confirmed the deal.';
+  if (!a.offer) return 'Builtglory prepares an offer after inspection and legal verification.';
+  if (canAnswer(a)) return 'Builtglory is waiting for your answer to its offer.';
+  if (sellerAgreed(a)) return 'You accepted this offer. Builtglory will confirm the deal and share the term sheet.';
+  const status = a.offer?.status ?? a.acquisition?.negotiation?.status;
+  if (status === 'seller_countered' || status === 'countered') return `Your counter${a.offer?.counterAmount ? ` of ${formatINR(a.offer.counterAmount)}` : ''} is with Builtglory.`;
+  if (status === 'seller_rejected' || status === 'rejected') return 'You declined this offer. Builtglory may send a revised one.';
+  return 'This offer can no longer be answered. Builtglory will be in touch.';
+};
+
+/** Shown where the seller cannot act: bank, payout and registration before Builtglory confirms, or an offer already answered. */
+function AwaitingConfirmation({ id, a }: { id: string; a: SellerActivity }) {
+  const router = useRouter();
+  const confirmed = dealConfirmed(a);
+  return (
+    <PageWrap className="!max-w-[760px]">
+      <Empty icon={confirmed ? 'handshake' : 'hourglass'} title={confirmed ? 'Deal confirmed' : 'Builtglory has not confirmed this deal yet'} sub={offerStatusNote(a)}
+        action={<Button variant="outline" onClick={() => router.push(confirmed ? `/listings/${id}/deal-confirmed` : `/listings/${id}/offer`)}>{confirmed ? 'View deal' : 'View offer'}</Button>} />
+    </PageWrap>
+  );
+}
 
 function NoOffer({ id }: { id: string }) {
   const router = useRouter();
@@ -148,6 +177,7 @@ export function ListingStatus({ id }: { id: string }) {
   const back = useBack('/listings');
   const q = useSellerActivity(id, true);
   useSellerRealtime(id, q.setData);
+  useRecordRefresh(q.reload, [{ type: 'sell_request', id }]);
   useStatusPoll(q.reload, q.data != null && q.data.sellRequest.status !== 'sold' && q.data.acquisition?.stage !== 'acquired');
   if (q.loading && !q.data) return <PageLoading label="Loading listing" />;
   if (q.error || !q.data) return <PageError message={q.error ?? 'Listing not found.'} onRetry={q.reload} />;
@@ -201,6 +231,7 @@ export function ListingStatus({ id }: { id: string }) {
         </Card>
       )}
       <SellerDocuments id={id} listing={l} onChanged={q.reload} />
+      {l.status !== 'draft' && !listingSold(l, a) && <CustomerRequestsPanel entityType="sell_request" entityId={id} />}
       <div className="mt-5 space-y-2.5">
         {LISTING_STEPS.map((s, i) => {
           const visual = listingStepVisual(i, curIdx, l);
@@ -228,15 +259,30 @@ function Box({ v, l }: { v: number; l: string }) {
 
 export function OfferView({ id }: { id: string }) {
   const router = useRouter();
-  const { a, gate, back } = useListing(id);
+  const { toast } = useToast();
+  const { a, gate, back, reload } = useListing(id);
   const countdown = useCountdown(a?.offer?.expiresAt);
   const estimate = useApiQuery((signal) => { void signal; return getMarketEstimate(id); }, [id], Boolean(a?.offer));
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   if (gate || !a) return gate;
   if (!a.offer) return <NoOffer id={id} />;
   const amount = a.offer.amount;
   const est = estimate.data?.estimatedPrice;
   const delta = est ? Math.round(((amount - est) / est) * 100) : null;
-  const accepted = offerAccepted(a);
+  const open = canAnswer(a);
+  const decline = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await decideOffer(id, { decision: 'rejected', offerId: a.offer?.offerId, notes: reason.trim() || undefined });
+      toast('Offer declined');
+      setDeclining(false);
+      reload();
+    } catch (e) { setErr(errorMessage(e, 'Could not decline the offer.')); } finally { setBusy(false); }
+  };
   return (
     <PageWrap className="!max-w-[1120px] web-split">
       <button type="button" onClick={back} className="flex items-center gap-2 text-[15px] font-bold text-ink-900 mb-0.5"><Icon name="arrow-left" size={18} />Builtglory Offer</button>
@@ -251,13 +297,31 @@ export function OfferView({ id }: { id: string }) {
         {countdown ? <div className="flex gap-3"><Box v={countdown.h} l="hrs" /><Box v={countdown.m} l="min" /><Box v={countdown.s} l="sec" /></div>
           : <div className="text-center text-[14px] font-semibold text-white/80 py-3">No expiry has been set for this offer</div>}
       </div>
-      <div className="rounded-2xl bg-ink-50 p-4 text-[13px] text-ink-600 leading-relaxed mt-4">This offer is based on Builtglory&apos;s AI valuation, recent area transactions and your property&apos;s condition. Accept to move to deal confirmation, or negotiate with a counter offer.</div>
-      {accepted ? (
-        <Button size="lg" className="w-full mt-5" icon="handshake" onClick={() => router.push(`/listings/${id}/deal-confirmed`)}>Offer accepted · View deal</Button>
+      <div className="rounded-2xl bg-ink-50 p-4 text-[13px] text-ink-600 leading-relaxed mt-4">This offer is based on Builtglory&apos;s AI valuation, recent area transactions and your property&apos;s condition. Accept it, negotiate with a counter offer, or decline. Builtglory confirms the deal after you accept.</div>
+      {dealConfirmed(a) ? (
+        <Button size="lg" className="w-full mt-5" icon="handshake" onClick={() => router.push(`/listings/${id}/deal-confirmed`)}>Deal confirmed · View deal</Button>
+      ) : open ? (
+        <>
+          <div className="grid grid-cols-2 gap-3 mt-5">
+            <Button variant="outline" size="lg" onClick={() => router.push(`/listings/${id}/counter`)}>Negotiate</Button>
+            <Button size="lg" className="!bg-emerald-600 hover:!bg-emerald-700" onClick={() => router.push(`/listings/${id}/accept-offer`)}>Accept Offer</Button>
+          </div>
+          <button type="button" onClick={() => { setErr(null); setDeclining(true); }} className="w-full h-11 mt-2.5 rounded-xl text-[14px] font-semibold text-rose-600 hover:bg-rose-50 transition">Decline offer</button>
+        </>
       ) : (
-        <div className="grid grid-cols-2 gap-3 mt-5">
-          <Button variant="outline" size="lg" onClick={() => router.push(`/listings/${id}/counter`)}>Negotiate</Button>
-          <Button size="lg" className="!bg-emerald-600 hover:!bg-emerald-700" onClick={() => router.push(`/listings/${id}/accept-offer`)}>Accept Offer</Button>
+        <div className="flex items-start gap-3 rounded-2xl bg-amber-50 border border-amber-200 p-4 mt-5"><Icon name="clock" size={18} color="#D97706" /><div className="text-[13.5px] font-semibold text-amber-800">{offerStatusNote(a)}</div></div>
+      )}
+      {declining && (
+        <div className="fixed inset-0 z-[95] grid place-items-center p-4" onClick={() => !busy && setDeclining(false)}>
+          <div className="absolute inset-0 bg-ink-900/45 fade-in"></div>
+          <div role="dialog" aria-modal="true" aria-label="Decline offer" className="relative bg-white rounded-3xl w-full max-w-[420px] p-6 shadow-2xl" style={{ animation: 'fadeIn .22s ease-out' }} onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-[19px] font-extrabold tracking-tight text-ink-900">Decline {formatINR(amount)}?</h2>
+            <p className="text-[13.5px] text-ink-500 mt-1.5">Your listing stays with Builtglory. They may come back with a revised offer.</p>
+            <textarea rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (optional)" className="w-full p-3.5 mt-4 bg-white border border-ink-200 rounded-xl outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 text-[14px] text-ink-900 resize-none" />
+            <FormError message={err} />
+            <Button variant="danger" size="lg" className="w-full mt-4" loading={busy} onClick={() => void decline()}>Decline Offer</Button>
+            <button type="button" disabled={busy} onClick={() => setDeclining(false)} className="w-full h-12 rounded-xl bg-ink-50 text-[14px] font-semibold text-ink-700 mt-2.5 hover:bg-ink-100 transition">Go Back</button>
+          </div>
         </div>
       )}
     </PageWrap>
@@ -274,14 +338,15 @@ export function AcceptOffer({ id }: { id: string }) {
   const [err, setErr] = useState<string | null>(null);
   if (gate || !a) return gate;
   if (!a.offer) return <NoOffer id={id} />;
+  if (!canAnswer(a)) return <AwaitingConfirmation id={id} a={a} />;
   const amount = formatINR(a.offer.amount);
   const accept = async () => {
     setBusy(true);
     setErr(null);
     try {
-      await decideOffer(id, 'accepted');
-      toast('Offer accepted');
-      router.push(`/listings/${id}/deal-confirmed`);
+      await decideOffer(id, { decision: 'accepted', offerId: a.offer?.offerId });
+      toast('Offer accepted — Builtglory will confirm the deal');
+      router.push(`/listings/${id}`);
     } catch (e) { setErr(errorMessage(e, 'Could not accept the offer.')); setBusy(false); }
   };
   return (
@@ -291,7 +356,7 @@ export function AcceptOffer({ id }: { id: string }) {
         <div className="text-[13px] text-ink-500">You are accepting Builtglory&apos;s offer of</div>
         <div className="text-[32px] font-extrabold text-brand-600 mt-2">{amount}</div>
       </Card>
-      <div className="rounded-2xl bg-ink-50 p-4 text-[13px] text-ink-600 leading-relaxed mt-4">Once you confirm, we&apos;ll generate a term sheet and move to deal confirmation. This is binding subject to final document checks.</div>
+      <div className="rounded-2xl bg-ink-50 p-4 text-[13px] text-ink-600 leading-relaxed mt-4">Once you accept, Builtglory confirms the deal and shares the term sheet. Bank details, payout and registration open after that confirmation.</div>
       <Button size="lg" className="w-full mt-5" onClick={() => setSheet(true)}>Confirm & Accept</Button>
       {sheet && (
         <div className="fixed inset-0 z-[95] grid place-items-center p-4" onClick={() => !busy && setSheet(false)}>
@@ -299,7 +364,7 @@ export function AcceptOffer({ id }: { id: string }) {
           <div role="dialog" aria-modal="true" className="relative bg-white rounded-3xl w-full max-w-[420px] p-6 shadow-2xl" style={{ animation: 'fadeIn .22s ease-out' }} onClick={(e) => e.stopPropagation()}>
             <div className="w-14 h-14 rounded-2xl bg-emerald-50 grid place-items-center mx-auto"><Icon name="handshake" size={26} color="#059669" /></div>
             <h2 className="text-[19px] font-extrabold tracking-tight text-ink-900 text-center mt-4">Confirm acceptance?</h2>
-            <p className="text-[13.5px] text-ink-500 text-center mt-1.5">You&apos;re accepting {amount} for <b className="text-ink-800">{title(a)}</b>. We&apos;ll proceed to deal confirmation.</p>
+            <p className="text-[13.5px] text-ink-500 text-center mt-1.5">You&apos;re accepting {amount} for <b className="text-ink-800">{title(a)}</b>. Builtglory will then confirm the deal.</p>
             <FormError message={err} />
             <Button size="lg" className="w-full mt-5" loading={busy} onClick={() => void accept()}>Yes, Accept Offer</Button>
             <button type="button" disabled={busy} onClick={() => setSheet(false)} className="w-full h-12 rounded-xl bg-ink-50 text-[14px] font-semibold text-ink-700 mt-2.5 hover:bg-ink-100 transition">Go Back</button>
@@ -321,11 +386,12 @@ export function CounterOffer({ id }: { id: string }) {
   const [err, setErr] = useState<string | null>(null);
   if (gate || !a) return gate;
   if (!a.offer) return <NoOffer id={id} />;
+  if (!canAnswer(a)) return <AwaitingConfirmation id={id} a={a} />;
   const submit = async () => {
     setBusy(true);
     setErr(null);
     try {
-      await decideOffer(id, 'countered', Number(amt), note.trim() || undefined);
+      await decideOffer(id, { decision: 'countered', offerId: a.offer?.offerId, counterAmount: Number(amt), notes: note.trim() || undefined });
       toast('Counter offer sent');
       router.push(`/listings/${id}/counter-sent`);
     } catch (e) { setErr(errorMessage(e, 'Could not send your counter offer.')); setBusy(false); }
@@ -438,21 +504,16 @@ export function DealConfirmed({ id }: { id: string }) {
   const router = useRouter();
   const { user, setUser } = useSession();
   const { toast } = useToast();
-  const { a, gate, back, reload } = useListing(id);
+  const { a, gate, back } = useListing(id);
   const [viewer, setViewer] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const bd = user?.bankDetails;
   const [b, setB] = useState<Bank>({ holder: bd?.accountHolderName ?? '', bank: bd?.bankName ?? '', acc: '', acc2: '', ifsc: bd?.ifsc ?? '', branch: bd?.branch ?? '', upi: bd?.upiId ?? '' });
   if (gate || !a) return gate;
   if (!a.offer) return <NoOffer id={id} />;
-  const confirmed = offerAccepted(a);
-  const confirm = async () => {
-    setConfirming(true);
-    setErr(null);
-    try { await decideOffer(id, 'accepted'); toast('Deal confirmed'); reload(); } catch (e) { setErr(errorMessage(e, 'Could not confirm the deal.')); } finally { setConfirming(false); }
-  };
+  if (!dealConfirmed(a)) return <AwaitingConfirmation id={id} a={a} />;
+  const agreed = a.acquisition?.agreedPrice ?? a.offer.amount;
   const save = async () => {
     setErr(null);
     const acc = b.acc.replace(/\s/g, '');
@@ -473,15 +534,13 @@ export function DealConfirmed({ id }: { id: string }) {
     <PageWrap className="!max-w-[1120px] web-split">
       <button type="button" onClick={back} className="flex items-center gap-2 text-[15px] font-bold text-ink-900 mb-5"><Icon name="arrow-left" size={18} />Deal Confirmed</button>
       <Card className="p-5 bg-emerald-50/60 border-emerald-200">
-        <div className="flex items-center gap-2 text-emerald-700 font-bold text-[15px]"><Icon name="circle-check" size={20} color="#059669" />{confirmed ? 'Deal agreed' : 'Offer ready to confirm'}</div>
-        <div className="flex items-center justify-between mt-4"><span className="text-[13px] text-ink-500">Final agreed price</span><span className="text-[16px] font-extrabold text-ink-900">{formatINR(a.offer.amount)}</span></div>
+        <div className="flex items-center gap-2 text-emerald-700 font-bold text-[15px]"><Icon name="circle-check" size={20} color="#059669" />Deal confirmed by Builtglory</div>
+        <div className="flex items-center justify-between mt-4"><span className="text-[13px] text-ink-500">Final agreed price</span><span className="text-[16px] font-extrabold text-ink-900">{formatINR(agreed)}</span></div>
         <button type="button" onClick={() => setViewer(true)} className="w-full flex items-center gap-3 bg-white border border-ink-200 rounded-xl p-3.5 mt-3 hover:border-brand-300 transition text-left">
           <Icon name="file-text" size={18} color="#E11D48" /><span className="flex-1 text-[13.5px] font-semibold text-ink-900">Term Sheet.pdf</span><Icon name="eye" size={16} color="#94A3B8" />
         </button>
         <div className="flex items-center justify-between mt-3"><span className="text-[13px] text-ink-500">Expected timeline</span><span className="text-[14px] font-bold text-ink-900">21–30 days</span></div>
-        {confirmed
-          ? <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-600 mt-3"><Icon name="circle-check" size={16} color="#059669" />Deal confirmed — now add your bank details</div>
-          : <Button size="lg" className="w-full mt-4" loading={confirming} onClick={() => void confirm()}>Confirm Deal</Button>}
+        <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-600 mt-3"><Icon name="circle-check" size={16} color="#059669" />Now add your bank details for the payout</div>
       </Card>
       <h3 className="text-[15px] font-bold text-ink-900 mt-6 mb-3">Your bank details for payout</h3>
       {bd?.accountNumberLast4 && <p className="text-[12.5px] text-ink-500 -mt-1 mb-3">Saved account ending ••{bd.accountNumberLast4}. Re-enter the full number to update it.</p>}
@@ -517,6 +576,7 @@ export function PaymentSchedule({ id }: { id: string }) {
   };
   if (gate || !a) return gate;
   if (!a.offer) return <NoOffer id={id} />;
+  if (!dealConfirmed(a)) return <AwaitingConfirmation id={id} a={a} />;
   return (
     <PageWrap className="!max-w-[1120px] web-split">
       <button type="button" onClick={back} className="flex items-center gap-2 text-[15px] font-bold text-ink-900 mb-5"><Icon name="arrow-left" size={18} />Payment Schedule</button>
@@ -560,6 +620,7 @@ export function Registration({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   if (gate || !a) return gate;
+  if (!dealConfirmed(a)) return <AwaitingConfirmation id={id} a={a} />;
   const docs = a.registration.checklist;
   const toggle = (d: string) => setChecked((s) => { const x = new Set(s); if (x.has(d)) x.delete(d); else x.add(d); return x; });
   const all = docs.length > 0 && checked.size === docs.length;
@@ -636,6 +697,7 @@ export function Sold({ id }: { id: string }) {
   const paid = a.payoutSchedule.length > 0 && a.payoutSchedule.every((x) => x.status === 'paid');
   const registered = a.registration.status === 'completed';
   const accepted = offerAccepted(a);
+  const confirmed = dealConfirmed(a);
   const doc = a.acquisition?.documentation;
   const salePrice = l.sale?.salePrice ?? a.acquisition?.agreedPrice ?? a.offer?.amount ?? null;
   const soldOn = l.sale?.saleDate ?? (sold ? a.acquisition?.updatedAt : null) ?? null;
@@ -650,7 +712,7 @@ export function Sold({ id }: { id: string }) {
   const timeline: Array<[string, string, boolean]> = [
     ['Listed on Builtglory', mediumDate(l.submittedAt) || '—', true],
     ['Offer accepted', `Verified buyer · ${buyer}`, accepted],
-    ['Deal confirmed', 'Term sheet signed', accepted],
+    ['Deal confirmed', confirmed ? 'Confirmed by Builtglory' : 'Awaiting Builtglory', confirmed],
     ['Payment received', paid ? 'Full amount credited' : 'Payout in progress', paid],
     ['Registration completed', registered ? (soldOn ? mediumDate(soldOn) : 'Completed') : 'Awaiting registration', registered],
   ];

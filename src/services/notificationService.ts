@@ -20,3 +20,8 @@ export function markAllRead() {
 export function markRead(id: string) {
   return apiSend<AppNotification>('PATCH', `/me/notifications/${encodeURIComponent(id)}/read`, {});
 }
+
+/** DELETE /me/notifications/:id (archives it for the customer). */
+export function deleteNotification(id: string) {
+  return apiSend<{ deleted: boolean; id: string }>('DELETE', `/me/notifications/${encodeURIComponent(id)}`);
+}

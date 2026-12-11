@@ -36,12 +36,13 @@ export function getSellerActivity(id: string, signal?: AbortSignal) {
   return apiGet<SellerActivity>(`/me/sell-requests/${encodeURIComponent(id)}/activity`, undefined, signal);
 }
 
-/** POST /me/sell-requests/:id/offer-decision */
-export function decideOffer(id: string, decision: 'accepted' | 'countered', counterAmount?: number, notes?: string) {
+/** POST /me/sell-requests/:id/offer-decision — answers one Builtglory offer. The acquisition stage stays with Builtglory. */
+export function decideOffer(id: string, body: { decision: 'accepted' | 'countered' | 'rejected'; offerId?: string | null; counterAmount?: number; notes?: string }) {
   return apiSend<SellerActivity>('POST', `/me/sell-requests/${encodeURIComponent(id)}/offer-decision`, {
-    decision,
-    ...(decision === 'countered' ? { counterAmount } : {}),
-    ...(notes ? { notes } : {}),
+    decision: body.decision,
+    ...(body.offerId ? { offerId: body.offerId } : {}),
+    ...(body.decision === 'countered' ? { counterAmount: body.counterAmount } : {}),
+    ...(body.notes ? { notes: body.notes } : {}),
   });
 }
 
