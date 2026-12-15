@@ -11,7 +11,7 @@ import { useAppConfig } from '../../context/AppConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { shareLink } from '../../lib/share';
 
-const LINKS: Array<[string, string]> = [['file-text', 'Terms of Service'], ['shield', 'Privacy Policy'], ['scale', 'Legal & RERA'], ['star', 'Rate the app'], ['share-2', 'Share Builtglory']];
+const LINKS: Array<[string, string]> = [['file-text', 'Terms of Service'], ['shield', 'Privacy Policy'], ['star', 'Rate the app'], ['share-2', 'Share Builtglory']];
 
 export function About() {
   const router = useRouter();

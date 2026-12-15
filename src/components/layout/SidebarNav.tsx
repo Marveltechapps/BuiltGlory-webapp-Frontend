@@ -4,7 +4,8 @@ import { Fragment } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Icon } from '../ui/Icon';
 import { BrandLogo } from '../ui/LogoMark';
-import { cx, initials } from '../../lib/format';
+import { AccountAvatar } from '../ui/Photo';
+import { cx } from '../../lib/format';
 import { displayName, roleLabel } from '../../lib/user';
 import { useSession } from '../../context/SessionContext';
 import { NAV, isActive } from './navConfig';
@@ -76,7 +77,7 @@ export function SidebarNav({ onClose, onAuth }: SidebarProps) {
       {signedIn && (
         <div className="shrink-0 border-t border-ink-100 p-3 flex items-center gap-1">
           <button type="button" onClick={goProfile} className="flex-1 min-w-0 flex items-center gap-3 p-2 rounded-xl hover:bg-ink-100 transition">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-brand-500 to-brand-700 grid place-items-center text-white text-[13px] font-bold shrink-0">{initials(displayName(user))}</div>
+            <AccountAvatar name={displayName(user)} photo={user?.profilePhoto} className="w-9 h-9 text-[13px] shrink-0" />
             <div className="min-w-0 text-left"><div className="text-[13px] font-semibold text-ink-900 truncate">{displayName(user)}</div><div className="text-[11px] text-ink-400 truncate">{user?.city || roleLabel(user)}</div></div>
           </button>
           <button type="button" onClick={() => { onClose?.(); openLogout(); }} title="Log out" className="w-9 h-9 shrink-0 grid place-items-center rounded-xl text-ink-400 hover:bg-rose-50 hover:text-rose-600 transition"><Icon name="log-out" size={17} /></button>

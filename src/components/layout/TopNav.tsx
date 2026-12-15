@@ -4,7 +4,8 @@ import { Suspense, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '../ui/Icon';
 import { BrandLogo } from '../ui/LogoMark';
-import { cx, initials } from '../../lib/format';
+import { AccountAvatar } from '../ui/Photo';
+import { cx } from '../../lib/format';
 import { displayName } from '../../lib/user';
 import { ORGANIC_SUBS, PROPERTY_TYPES } from '../../lib/catalog';
 import { useSession } from '../../context/SessionContext';
@@ -116,7 +117,7 @@ export function TopNav({ onMenu, onAuth }: { onMenu: () => void; onAuth: (mode: 
               {unreadCount > 0 && <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-white"></span>}
             </IconBtn>
             <div className="relative self-center">
-              <button type="button" onClick={() => setMenu(menu === 'account' ? null : 'account')} aria-haspopup="true" aria-expanded={menu === 'account'} aria-label="Account menu" className="ml-1 w-10 h-10 rounded-full bg-gradient-to-br from-brand-500 to-brand-700 grid place-items-center text-white text-[13px] font-bold">{initials(name)}</button>
+              <button type="button" onClick={() => setMenu(menu === 'account' ? null : 'account')} aria-haspopup="true" aria-expanded={menu === 'account'} aria-label="Account menu" className="ml-1"><AccountAvatar name={name} photo={user?.profilePhoto} className="w-10 h-10 text-[13px]" /></button>
               {menu === 'account' && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setMenu(null)}></div>

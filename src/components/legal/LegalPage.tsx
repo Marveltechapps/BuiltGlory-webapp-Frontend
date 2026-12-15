@@ -19,7 +19,7 @@ export function LegalPage({ initialDoc }: { initialDoc?: string }) {
   const back = useBack('/about');
   const { toast, toastError } = useToast();
   const contact = supportContact(useAppConfig());
-  const [doc, setDoc] = useState<LegalDocName>(initialDoc === 'Privacy Policy' || initialDoc === 'Legal & RERA' ? initialDoc : 'Terms of Service');
+  const [doc, setDoc] = useState<LegalDocName>(initialDoc === 'Privacy Policy' ? initialDoc : 'Terms of Service');
   const [active, setActive] = useState<string | null>(null);
   const { data, loading, error, reload } = useContent('legal');
   const item = publishedLegal(data, doc);

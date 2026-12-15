@@ -14,6 +14,7 @@ import { setPassword } from '../../services/authService';
 import { getMe, updateMe } from '../../services/userService';
 import { errorMessage } from '../../services/api';
 import { readPref, writePref } from '../../lib/authStorage';
+import { buildPersonalDataPdf } from '../../lib/dataPdf';
 import { nearestCity } from '../../lib/catalog';
 import { cx } from '../../lib/format';
 import { displayName, mobileOf } from '../../lib/user';
@@ -268,10 +269,10 @@ export function Privacy() {
     setExporting(true);
     try {
       const me = await getMe();
-      const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), profile: me }, null, 2)], { type: 'application/json' });
+      const blob = new Blob([buildPersonalDataPdf(me)], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = 'builtglory-my-data.json'; a.click();
+      a.href = url; a.download = 'builtglory-my-data.pdf'; a.click();
       URL.revokeObjectURL(url);
       toast('Your data export is ready', 'download');
     } catch (e) { toastError(errorMessage(e, 'Could not export your data.')); } finally { setExporting(false); }

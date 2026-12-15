@@ -1,9 +1,10 @@
 import { apiGet, apiList, apiSend } from './api';
 import type { Property, PropertyListQuery } from '../types/property';
 
-/** GET /properties (public). */
-export function listProperties(query: PropertyListQuery, signal?: AbortSignal) {
-  return apiList<Property>('/properties', { ...query }, signal);
+/** GET /properties (public). Upcoming launches are not shown in the app. */
+export async function listProperties(query: PropertyListQuery, signal?: AbortSignal) {
+  const res = await apiList<Property>('/properties', { ...query, upcoming: false }, signal);
+  return { ...res, items: (res.items ?? []).filter((p) => !p.isUpcoming) };
 }
 
 /** GET /properties/:propertyId (public). */
@@ -22,6 +23,7 @@ export function unsaveProperty(propertyId: string) {
 }
 
 /** GET /me/favorites */
-export function getFavorites(signal?: AbortSignal) {
-  return apiGet<Property[]>('/me/favorites', undefined, signal);
+export async function getFavorites(signal?: AbortSignal) {
+  const list = await apiGet<Property[]>('/me/favorites', undefined, signal);
+  return (list ?? []).filter((p) => !p.isUpcoming);
 }

@@ -1,9 +1,20 @@
 'use client';
 
 import { useState, type CSSProperties, type ReactNode } from 'react';
+import { initials } from '../../lib/format';
 import { stockUrl } from '../../lib/stock';
 
 const PALETTES: Array<[string, string]> = [['#60A5FA', '#3B82F6'], ['#34D399', '#10B981'], ['#FBBF24', '#F59E0B'], ['#F472B6', '#EC4899'], ['#A78BFA', '#8B5CF6'], ['#22D3EE', '#0891B2']];
+
+/** Round account mark: initials, with the saved profile photo on top when one exists. */
+export function AccountAvatar({ name, photo, className = '' }: { name: string; photo?: string | null; className?: string }) {
+  return (
+    <span className={'relative grid place-items-center overflow-hidden rounded-full bg-gradient-to-br from-brand-500 to-brand-700 font-bold text-white ' + className}>
+      {initials(name)}
+      {photo ? <CoverImg src={photo} /> : null}
+    </span>
+  );
+}
 
 /** Fading cover image (reference `StockImg`). Hidden on load error so the gradient shows through. */
 export function CoverImg({ src, className = '', style }: { src: string; className?: string; style?: CSSProperties }) {

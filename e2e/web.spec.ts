@@ -27,7 +27,7 @@ test('home shows categories, both hero slides and the live catalog', async ({ pa
   await expect(page.getByRole('heading', { name: 'Browse by category' })).toBeVisible();
   await expect(categories(page).getByRole('button', { name: /^Senior\s*Citizen$/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /^All properties/ })).toBeVisible();
-  await expect(page.getByText(/\d+ (home or plot|homes and plots) · for sale and upcoming launches/)).toBeVisible();
+  await expect(page.getByText(/\d+ (home or plot|homes and plots) · for sale/)).toBeVisible();
   await page.getByRole('button', { name: 'Show slide 2: Buy & Sell' }).click();
   await expect(page.getByRole('heading', { name: /Buy smart\.\s*Sell fast\./ })).toBeVisible();
   await page.getByRole('button', { name: 'Show slide 1: Organic' }).click();

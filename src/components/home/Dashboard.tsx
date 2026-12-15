@@ -11,13 +11,11 @@ import { Loading, ErrorState } from '../ui/StateViews';
 import { useProperties } from '../../hooks/useProperties';
 import { useCatalogRefresh } from '../../lib/realtime';
 import { useContent } from '../../hooks/useContent';
-import { useSession } from '../../context/SessionContext';
-import { PROPERTY_TYPES, buyTypeHref, designImg, typeLabel } from '../../lib/catalog';
-import { activeOffer, propertyArea, propertyBhk, propertyCity, propertyLocality, propertyPhotos } from '../../lib/property';
+import { PROPERTY_TYPES, buyTypeHref, designImg } from '../../lib/catalog';
+import { propertyCity } from '../../lib/property';
 import { cx } from '../../lib/format';
 import { reducedMotion } from '../../lib/motion';
 import type { ContentItem } from '../../types/misc';
-import type { Property } from '../../types/property';
 
 const WRAP = 'mx-auto w-full max-w-[1280px] px-6 lg:px-10';
 const HERO_COPY = 'relative flex-1 mx-auto w-full max-w-[1280px] px-6 sm:px-16 lg:px-24 flex flex-col justify-center pt-24 sm:pt-20 pb-16';
@@ -29,8 +27,6 @@ const ORGANIC_CHIPS: Array<[string, string]> = [['wind', 'Clean air'], ['droplet
 /** Slide colours from the design, cycled when a CMS banner does not set `metadata.color`. */
 const OFFER_SOLIDS = ['#0B3B8C', '#312E81', '#115E59', '#9A3412', '#1E293B', '#3F6212'];
 const browseAll = '/browse?all=1';
-
-const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 function RoundBtn({ label, icon, onClick, size = 18 }: { label: string; icon: string; onClick: () => void; size?: number }) {
   return <button type="button" onClick={onClick} aria-label={label} className="w-10 h-10 rounded-full border border-ink-300 grid place-items-center hover:border-ink-900 transition"><Icon name={icon} size={size} color="#0F172A" /></button>;
@@ -151,85 +147,27 @@ function OffersCarousel({ items }: { items: ContentItem[] }) {
   );
 }
 
-/** Tall launch card for the "Upcoming launches" carousel. */
-function LaunchCard({ p, now }: { p: Property; now: number }) {
-  const router = useRouter();
-  const { favorites, toggleFavorite } = useSession();
-  const saved = favorites.has(p._id);
-  const photo = propertyPhotos(p)[0];
-  const offer = activeOffer(p);
-  const bhk = propertyBhk(p);
-  const area = propertyArea(p);
-  const days = p.launchDate ? Math.max(0, Math.ceil((Date.parse(p.launchDate) - now) / 86400000)) : null;
-  return (
-    <div className="shrink-0 w-[290px] sm:w-[360px]" style={{ scrollSnapAlign: 'start', minWidth: 0 }}>
-      <div className="group relative h-[440px] rounded-xl overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,.18)] bg-gradient-to-br from-slate-500 to-slate-700">
-        {/* eslint-disable-next-line @next/next/no-img-element -- listing photo (arbitrary S3 URL) */}
-        {photo && <img src={photo} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover transition duration-700 group-hover:scale-[1.05]" />}
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg,rgba(0,0,0,.1) 0%,rgba(0,0,0,0) 30%,rgba(0,0,0,.88) 100%)' }}></div>
-        <button type="button" onClick={() => router.push(`/properties/${p._id}`)} aria-label={`View ${p.title}`} className="absolute inset-0 z-0"></button>
-        {p.launchDate && <div className="absolute top-4 left-0 bg-amber-400 text-ink-900 text-[12.5px] font-extrabold pl-3 pr-4 py-1.5 rounded-r-full flex items-center gap-1.5 shadow pointer-events-none"><Icon name="calendar" size={14} color="#0F172A" />Launching {fmtDate(p.launchDate)}</div>}
-        {days !== null && <div className="absolute top-4 right-4 bg-white rounded-lg px-2.5 py-1.5 text-center shadow pointer-events-none"><div className="text-[22px] font-extrabold text-ink-900 leading-none">{days}</div><div className="text-[10.5px] font-bold text-ink-700 uppercase tracking-wide mt-0.5">days left</div></div>}
-        <div className="absolute left-0 right-0 bottom-0 p-5 text-white pointer-events-none">
-          <div className="text-[12.5px] font-semibold text-white/85">{[typeLabel(p.type), propertyLocality(p)].filter(Boolean).join(' · ')}</div>
-          <h3 className="text-[21px] font-extrabold leading-tight mt-1">{p.title}</h3>
-          {(bhk > 0 || area > 0) && <div className="text-[13px] text-white/85 mt-1">{bhk > 0 ? `${bhk} BHK · ` : ''}{area > 0 ? `${area.toLocaleString('en-IN')} sqft` : ''}</div>}
-          <div className="flex items-center justify-between gap-3 mt-4">
-            {offer && <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white/15 text-[12.5px] font-bold min-w-0 truncate"><Icon name="tag" size={13} color="#fff" />{offer.label}</span>}
-            {/* No launch-alert endpoint exists; saving keeps the launch in Saved Properties (POST /properties/:id/save). */}
-            <button type="button" onClick={() => toggleFavorite(p._id)} aria-pressed={saved} className={cx('pointer-events-auto relative z-10 ml-auto shrink-0 h-10 px-4 rounded-lg text-[13.5px] font-bold flex items-center gap-1.5 transition', saved ? 'bg-emerald-600 text-white' : 'bg-white text-ink-900 hover:bg-ink-100')}>
-              <Icon name={saved ? 'check' : 'heart'} size={15} color={saved ? '#fff' : '#0F172A'} />{saved ? 'Saved' : 'Save launch'}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function UpcomingLaunches({ items }: { items: Property[] }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [now] = useState(() => Date.now());
-  const slide = (dir: number) => { const el = ref.current; if (el) el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.8), behavior: 'smooth' }); };
-  const sorted = [...items].sort((a, b) => (a.launchDate ? Date.parse(a.launchDate) : Infinity) - (b.launchDate ? Date.parse(b.launchDate) : Infinity));
-  return (
-    <section className="pt-14">
-      <SectionTitle title="Upcoming launches" sub="Be first in line. Save a launch to keep it in your list."
-        action={<div className="flex gap-2 shrink-0"><RoundBtn label="Previous launches" icon="chevron-left" onClick={() => slide(-1)} /><RoundBtn label="Next launches" icon="chevron-right" onClick={() => slide(1)} /></div>} />
-      <div ref={ref} tabIndex={0} aria-label="Upcoming launches" onKeyDown={(e) => { if (e.key === 'ArrowRight') slide(1); if (e.key === 'ArrowLeft') slide(-1); }}
-        className="flex gap-5 overflow-x-auto hide-scroll pb-3 -mx-1 px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-600 rounded-xl" style={{ scrollSnapType: 'x mandatory' }}>
-        {sorted.map((p) => <LaunchCard key={p._id} p={p} now={now} />)}
-      </div>
-    </section>
-  );
-}
-
 const SERVICE_CARDS: Array<[img: string, title: string, desc: string, cta: string, href: string]> = [
   ['in-living', 'Buy a home', 'Every Builtglory home passes legal, title and site checks before it is listed. Find yours with zero brokerage.', 'Browse homes', browseAll],
   ['p5', 'Sell a home', 'Builtglory buys directly from you. Get a verified offer, a clear timeline and escrow-protected payment.', 'See your options', '/sell'],
   ['nri', 'NRI Services', 'Buying from abroad? Browse every home, then choose: manage it yourself, or hand it over to Builtglory for maintenance.', 'Browse as NRI', '/browse?nri=1'],
 ];
 
-/** Home: organic / buy-and-sell video hero with search, offers, categories, featured, upcoming launches, all homes, Buy/Sell/NRI cards. */
+/** Home: organic / buy-and-sell video hero with search, offers, categories, featured, all homes, Buy/Sell/NRI cards. */
 export function Dashboard() {
   const router = useRouter();
   const [q, setQ] = useState('');
   const query = useProperties({ limit: 24 });
-  const featuredQ = useProperties({ featured: true, upcoming: false, limit: 4 });
-  const upcomingQ = useProperties({ upcoming: true, limit: 12 });
+  const featuredQ = useProperties({ featured: true, limit: 4 });
   const banners = useContent('banner');
   useCatalogRefresh(() => {
     query.reload();
     featuredQ.reload();
-    upcomingQ.reload();
   });
-  const items = query.data?.items ?? [];
-  // For-sale listings first, upcoming launches after them (design order).
-  const all = [...items.filter((p) => !p.isUpcoming), ...items.filter((p) => p.isUpcoming)];
+  const all = (query.data?.items ?? []).filter((p) => !p.isUpcoming);
   const total = query.data?.meta.total ?? all.length;
   const cities = [...new Set(all.map(propertyCity).filter(Boolean))];
-  const featured = featuredQ.data?.items ?? [];
-  const upcoming = upcomingQ.data?.items ?? [];
+  const featured = (featuredQ.data?.items ?? []).filter((p) => !p.isUpcoming);
   const offers = banners.data ?? [];
 
   const search = (e: FormEvent) => { e.preventDefault(); const t = q.trim(); router.push(t ? `/browse?search=${encodeURIComponent(t)}` : browseAll); };
@@ -326,12 +264,10 @@ export function Dashboard() {
           </section>
         )}
 
-        {upcoming.length > 0 && <UpcomingLaunches items={upcoming} />}
-
         {/* all properties */}
         <section className="pt-14">
           <SectionTitle title={cities.length === 1 ? `All properties in ${cities[0]}` : 'All properties'}
-            sub={`${total} ${total === 1 ? 'home or plot' : 'homes and plots'} · for sale and upcoming launches`}
+            sub={`${total} ${total === 1 ? 'home or plot' : 'homes and plots'} · for sale`}
             action={<SeeAll label="See all on map" href={browseAll} />} />
           {query.loading && !query.data ? <Loading label="Loading properties" />
             : query.error ? <ErrorState compact message={query.error} onRetry={query.reload} />

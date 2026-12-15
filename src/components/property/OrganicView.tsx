@@ -82,7 +82,7 @@ export function OrganicView() {
   const listRef = useRef<HTMLElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const shownSub = useRef(sub);
-  // Every live listing (for sale and upcoming), grouped into the organic tabs on the client.
+  // Every home for sale, grouped into the organic tabs on the client.
   const query = useProperties({ limit: 100 });
   const all = useMemo(() => query.data?.items ?? [], [query.data]);
   const S = organicSub(sub);
