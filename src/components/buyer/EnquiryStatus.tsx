@@ -109,6 +109,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [actError, setActError] = useState<string | null>(null);
   const [cbTime, setCbTime] = useState(CALLBACK_TIMES[0]![0]);
+  const [callbackRequested, setCallbackRequested] = useState(false);
   const [visitDay, setVisitDay] = useState('');
   const [visitTime, setVisitTime] = useState('');
   const [aadhaar, setAadhaar] = useState('');
@@ -169,8 +170,10 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
   const payPending = tokenPayment?.status === 'pending' || tokenPayment?.status === 'created';
   const payVerified = tokenPayment?.status === 'paid' || Boolean(e.deal?.financials?.tokenPaid);
   const payRejected = tokenPayment?.status === 'rejected' || tokenPayment?.status === 'failed';
+  const callbackPending = curIdx === 1 && (callbackRequested || Boolean(e.pendingCallback));
   const waitNote: string | null =
-    curIdx === 5 && kycPending ? 'KYC documents submitted — awaiting verification'
+    callbackPending ? 'Callback requested — your advisor will call you to verify'
+    : curIdx === 5 && kycPending ? 'KYC documents submitted — awaiting verification'
     : curIdx === 6 && payPending ? `Payment submitted${tokenPayment?.referenceId ? ` (${tokenPayment.referenceId})` : ''} — Builtglory is verifying it`
     : curIdx === 6 && payVerified ? 'Token payment verified — Builtglory will confirm the next step'
     : curIdx === 3 && !lost && !pendingOffer ? (lastAnswered?.status === 'accepted'
@@ -201,8 +204,10 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
         run: async () => {
           const slot = CALLBACK_TIMES.find(([t]) => t === cbTime)?.[1];
           const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(10, 0, 0, 0);
-          await requestPropertyCallback({ propertyId: e.propertyId, reason: `Verification call for enquiry ${e.referenceId} — ${cbTime.toLowerCase()}`, bestTimePreference: slot, preferredTime: slot === 'morning' ? tomorrow.toISOString() : slot ? undefined : new Date(Date.now() + 3600000).toISOString() });
+          await requestPropertyCallback({ propertyId: e.propertyId, enquiryId: e._id, reason: `Verification call for enquiry ${e.referenceId} — ${cbTime.toLowerCase()}`, bestTimePreference: slot, preferredTime: slot === 'morning' ? tomorrow.toISOString() : slot ? undefined : new Date(Date.now() + 3600000).toISOString() });
+          setCallbackRequested(true);
           toast('Callback requested', 'phone-call');
+          reload();
         },
         body: (<>
           <p className="text-[13.5px] text-ink-500">When should your advisor call to verify your interest?</p>
@@ -448,7 +453,7 @@ export function EnquiryStatus({ id, act }: { id: string; act?: boolean }) {
                           <div className="text-[12.5px] text-ink-500">{visual === 'failed' && user?.kycStatus === 'rejected' ? 'KYC was rejected — upload the documents again' : done && n?.note ? n.note : s.note}</div>
                           {(done || cur) && n?.at && <div className="text-[12px] text-ink-400 mt-0.5">{n.at}</div>}
                           {((visual === 'current' && showAct) || (visual === 'failed' && showAct)) && <button type="button" onClick={openAct} className="mt-2 h-8 px-3 rounded-lg bg-brand-600 text-white text-[12.5px] font-bold hover:bg-brand-700 transition inline-flex items-center gap-1.5"><Icon name={s.icon} size={13} color="#fff" />{s.act}</button>}
-                          {visual === 'current' && waiting && <div className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-600 mt-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>{curIdx === 3 ? 'Waiting for Builtglory' : curIdx === 6 && payVerified ? 'Payment verified' : 'Awaiting verification'}</div>}
+                          {visual === 'current' && waiting && <div className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-600 mt-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>{curIdx === 1 ? 'Callback requested' : curIdx === 3 ? 'Waiting for Builtglory' : curIdx === 6 && payVerified ? 'Payment verified' : 'Awaiting verification'}</div>}
                           {done && i === ENQ_STEPS.length - 1 && <div className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-600 mt-1"><Icon name="circle-check" size={13} color="#059669" />Done</div>}
                         </div>
                       </div>

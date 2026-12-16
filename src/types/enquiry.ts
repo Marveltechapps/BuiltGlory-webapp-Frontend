@@ -40,6 +40,8 @@ export interface BuyEnquiry {
   enquiryTypes?: string[];
   nri?: EnquiryNri | null;
   assignedAdvisor?: AssignedAdvisor | null;
+  /** Latest open verification-call request for this enquiry (GET /me/buy-enquiries/:id). */
+  pendingCallback?: { _id: string; referenceId?: string; status?: string; preferredTime?: string | null; createdAt?: string } | null;
   preferredContact: PreferredContact;
   interestType: InterestType;
   preferredVisitTime?: PreferredVisitTime | null;

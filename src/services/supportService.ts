@@ -1,4 +1,4 @@
-import { apiGet, apiList, apiSend } from './api';
+import { ApiError, apiGet, apiList, apiSend } from './api';
 import type { CallbackSlot, SupportCategory, SupportTicket } from '../types/misc';
 
 /** POST /support/tickets */
@@ -58,8 +58,24 @@ export function requestCallback(slot: CallbackSlot, sourceScreen: string) {
 }
 
 /** POST /callbacks — advisor callback tied to a property (Enquiry Status actions). */
-export function requestPropertyCallback(body: { propertyId: string; reason: string; category?: 'property_inquiry' | 'pricing' | 'general'; bestTimePreference?: CallbackSlot; preferredTime?: string }) {
-  return apiSend<unknown>('POST', '/callbacks', { source: 'property_detail', sourceScreen: 'enquiry_status', category: body.category ?? 'property_inquiry', ...body });
+export async function requestPropertyCallback(body: { propertyId: string; enquiryId?: string; reason: string; category?: 'property_inquiry' | 'pricing' | 'general'; bestTimePreference?: CallbackSlot; preferredTime?: string }) {
+  const payload = { source: 'property_detail', sourceScreen: 'enquiry_status', category: body.category ?? 'property_inquiry', ...body };
+  try {
+    return await apiSend<unknown>('POST', '/callbacks', payload);
+  } catch (err) {
+    // A server without enquiry-linked callbacks rejects the unknown key; the request itself is still valid without it.
+    if (body.enquiryId && isUnknownKeyError(err, 'enquiryId')) {
+      const { enquiryId: _enquiryId, ...withoutEnquiry } = payload;
+      return apiSend<unknown>('POST', '/callbacks', withoutEnquiry);
+    }
+    throw err;
+  }
+}
+
+function isUnknownKeyError(err: unknown, key: string): boolean {
+  if (!(err instanceof ApiError) || err.status !== 400) return false;
+  const texts = [err.message, ...err.details.map((d) => `${d.message ?? ''} ${JSON.stringify(d)}`)];
+  return texts.some((t) => /unrecognized key/i.test(t) && t.includes(key));
 }
 
 /** POST /callbacks — Senior Citizen assisted buying / selling "Request a call back" (same payload as the mobile app). */
