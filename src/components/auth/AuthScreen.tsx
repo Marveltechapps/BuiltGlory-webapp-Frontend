@@ -425,7 +425,7 @@ export function AuthScreen({ gated = false, initialMode = 'login' }: { gated?: b
             <div key={mode + step} style={{ animation: 'authIn .45s cubic-bezier(.2,.8,.25,1)' }}>{body}</div>
           </div>
         </div>
-        <div className="px-6 sm:px-10 pb-6 text-[12px] text-ink-400 flex flex-wrap justify-between gap-2"><span>© 2026 Builtglory Technologies</span><span className="flex gap-4"><button type="button" onClick={() => setLegalDoc('Privacy Policy')} className="hover:text-brand-600 transition">Privacy</button><button type="button" onClick={() => setLegalDoc('Terms of Service')} className="hover:text-brand-600 transition">Terms</button><button type="button" onClick={() => (helpText ? toast(helpText, 'headset') : router.push('/support'))} className="hover:text-brand-600 transition">Help</button></span></div>
+        <div className="px-6 sm:px-10 pb-6 text-[12px] text-ink-400 flex flex-wrap justify-between gap-2"><span>© 2026 Builtglory Tech Private Limited</span><span className="flex gap-4"><button type="button" onClick={() => setLegalDoc('Privacy Policy')} className="hover:text-brand-600 transition">Privacy</button><button type="button" onClick={() => setLegalDoc('Terms of Service')} className="hover:text-brand-600 transition">Terms</button><button type="button" onClick={() => (helpText ? toast(helpText, 'headset') : router.push('/support'))} className="hover:text-brand-600 transition">Help</button></span></div>
       </main>
       <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} onSwitch={setLegalDoc} />
     </div>

@@ -43,9 +43,9 @@ export function LegalPage({ initialDoc }: { initialDoc?: string }) {
         <div className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-white/10"></div>
         <div className="relative flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-white/15 grid place-items-center shrink-0"><Icon name={LEGAL_ICON[doc]} size={26} color="#fff" /></div>
-          <div><h1 className="text-[26px] font-extrabold tracking-tight">{doc}</h1><div className="text-[13px] text-white/75">{item ? `Last updated ${updatedLabel(item)} · ` : ''}Builtglory Technologies Pvt. Ltd.</div></div>
+          <div><h1 className="text-[26px] font-extrabold tracking-tight">{doc}</h1><div className="text-[13px] text-white/75">{item ? `Last updated ${updatedLabel(item)} · ` : ''}Builtglory Tech Private Limited</div></div>
         </div>
-        <div className="relative flex gap-2 mt-5">
+        <div className="relative flex flex-wrap gap-2 mt-5">
           {LEGAL_TABS.map((k) => <button type="button" key={k} onClick={() => { setDoc(k); setActive(null); document.getElementById('wa-main')?.scrollTo({ top: 0, behavior: 'smooth' }); }} className={cx('h-9 px-4 rounded-full text-[13px] font-bold transition', doc === k ? 'bg-white text-brand-700' : 'bg-white/15 text-white hover:bg-white/25')}>{k}</button>)}
         </div>
       </div>

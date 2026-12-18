@@ -15,7 +15,7 @@ export const findLegal = (items: ContentItem[] | null, doc: LegalDocName) => {
 };
 
 const FULL_LEGAL_MIN = 800;
-export const LEGAL_UPDATED = '11 December 2026';
+export const LEGAL_UPDATED = '17 December 2026';
 
 const bundledLegal = (doc: 'Terms of Service' | 'Privacy Policy'): ContentItem => doc === 'Privacy Policy'
   ? {
